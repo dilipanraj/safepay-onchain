@@ -148,6 +148,20 @@ def list_transactions(wallet_address: str, request: Request, db: Session = Depen
     return list(db.scalars(query))
 
 
+@router.get("/escrows", response_model=list[TransactionOut])
+@limiter.limit("60/minute")
+def list_escrow_metadata(wallet_address: str, request: Request, db: Session = Depends(get_db)) -> list[Transaction]:
+    """List escrow-related transaction metadata; live escrow state remains onchain."""
+    wallet = normalize_wallet_path(wallet_address)
+    query = (
+        select(Transaction)
+        .where(Transaction.sender_wallet == wallet, Transaction.escrow_id.is_not(None))
+        .order_by(Transaction.created_at.desc())
+        .limit(100)
+    )
+    return list(db.scalars(query))
+
+
 @router.get("/security/status/{wallet_address}")
 @limiter.limit("60/minute")
 def security_status(wallet_address: str, request: Request, db: Session = Depends(get_db)) -> dict:

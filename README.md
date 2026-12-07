@@ -40,3 +40,10 @@ safepay-onchain/
 ├── docs/              # Architecture, API reference, deployment & demo guide
 ├── .gitignore
 └── README.md
+```
+
+## Base Sepolia deployment
+
+Hardhat targets Base Sepolia (chain ID `84532`). Copy `contracts/.env.example` to `contracts/.env`, configure a dedicated testnet deployer key and RPC URL locally, then run `cd contracts && npm run deploy:base-sepolia`. Hardhat also accepts the root `.env` as a fallback. Never commit populated env files or use a wallet holding real funds.
+
+No Base Sepolia deployment has been recorded in this workspace because no deployer key is configured. Contract addresses and deployment hashes are therefore unavailable. When deployment succeeds, the script writes both contracts' addresses, transaction hashes, and ABIs to `contracts/deployments/base-sepolia.json` and generates `frontend/js/contracts.config.js`. See [docs/deployment.md](docs/deployment.md) for the deployment record and explorer verification steps.

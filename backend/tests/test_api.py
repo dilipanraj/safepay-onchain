@@ -263,6 +263,12 @@ def test_transaction_create_list_duplicate_hash_and_security_status(
     assert len(listed.json()) == 1
     assert listed.json()[0]["status"] == "PENDING"
 
+    escrow_metadata = client.get("/api/escrows", params={"wallet_address": SENDER})
+    assert escrow_metadata.status_code == 200
+    assert len(escrow_metadata.json()) == 1
+    assert escrow_metadata.json()[0]["escrow_id"] == 3
+    assert client.get("/api/escrows", params={"wallet_address": "not-a-wallet"}).status_code == 422
+
     duplicate = client.post(
         "/api/transactions",
         json={**transaction_body, "transaction_hash": tx_hash.lower()},

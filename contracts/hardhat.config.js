@@ -1,4 +1,9 @@
-require("dotenv").config({ path: "../.env" });
+const path = require("node:path");
+const dotenv = require("dotenv");
+
+// Prefer contracts/.env for contract operations; root .env remains supported.
+dotenv.config({ path: path.join(__dirname, ".env") });
+dotenv.config({ path: path.join(__dirname, "..", ".env") });
 require("@nomicfoundation/hardhat-toolbox");
 
 const { subtask } = require("hardhat/config");

@@ -39,7 +39,7 @@ The frontend config includes network name, chain ID, deployer address, each cont
 
 ## Backend/API boundary
 
-FastAPI validates request shapes, applies route rate limits, stores user settings, trusted-contact metadata, risk analysis, and transaction metadata, and responds with JSON. The Gemini key and database URL stay in backend environment variables. The optional `/api/guardians/approve` endpoint checks that a pair exists in backend metadata and returns `onchain_action_required: true`; only the guardian wallet transaction can approve a contract escrow.
+FastAPI validates request shapes, applies route rate limits, stores user settings, trusted-contact metadata, risk analysis, and transaction metadata, and responds with JSON. `GET /api/escrows?wallet_address=...` filters escrow-linked transaction metadata; it does not query contract state. The Gemini key and database URL stay in backend environment variables. The optional `/api/guardians/approve` endpoint checks that a pair exists in backend metadata and returns `onchain_action_required: true`; only the guardian wallet transaction can approve a contract escrow.
 
 The API does not read Base Sepolia state. A transaction record can be missing, delayed, stale, or incorrect. The UI must use `wallet.js` contract reads (`getEscrow`, `getTrustedGuardian`, `isOutgoingFrozen`, and token balance) to display live state.
 

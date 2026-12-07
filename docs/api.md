@@ -176,6 +176,10 @@ Request:
 
 Returns an array of the sender's most recent transaction metadata records, up to 100, using the create-response fields.
 
+### `GET /api/escrows?wallet_address={wallet_address}`
+
+Returns up to 100 transaction metadata records for that sender where `escrow_id` is present. The response uses the `TransactionOut` fields from `POST /api/transactions`. This endpoint reads the SafePay database only; use `wallet.js` `getEscrow(escrowId)` for the authoritative contract status and release timestamp.
+
 ### `GET /api/security/status/{wallet_address}`
 
 Response:
