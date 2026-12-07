@@ -11,6 +11,7 @@ from app.database import Base, get_db
 from app.main import app
 from app.models import Guardian, RiskAnalysis, Transaction
 from app.services.gemini_service import settings as gemini_settings
+from app.services import gemini_service
 
 SENDER = "0x1111111111111111111111111111111111111111"
 RECIPIENT = "0x2222222222222222222222222222222222222222"
@@ -19,6 +20,7 @@ GUARDIAN = "0x3333333333333333333333333333333333333333"
 
 @pytest.fixture
 def api() -> Generator[tuple[TestClient, sessionmaker], None, None]:
+    app.state.limiter.reset()
     engine = create_engine(
         "sqlite+pysqlite://",
         connect_args={"check_same_thread": False},
@@ -40,6 +42,7 @@ def api() -> Generator[tuple[TestClient, sessionmaker], None, None]:
             yield client, TestingSessionLocal
     finally:
         app.dependency_overrides.pop(get_db, None)
+        app.state.limiter.reset()
         engine.dispose()
 
 
@@ -115,6 +118,18 @@ def test_risk_analyze_low_risk_and_rejects_invalid_wallet(
     assert invalid.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "wallet_address",
+    ["not-a-wallet", "0X" + "1" * 40, "0x" + "g" * 40, "0x1234"],
+)
+def test_profile_endpoint_rejects_malformed_wallets(
+    api: tuple[TestClient, sessionmaker], wallet_address: str
+) -> None:
+    client, _ = api
+    response = client.post("/api/users", json={"wallet_address": wallet_address})
+    assert response.status_code == 422
+
+
 def test_user_profile_and_settings_endpoints(api: tuple[TestClient, sessionmaker]) -> None:
     client, _ = api
     created = client.post(
@@ -177,6 +192,51 @@ def test_guardian_endpoints_and_approval_is_only_a_validation_response(
         assert session.scalar(select(func.count()).select_from(Guardian)) == 1
 
 
+def test_sensitive_guardian_endpoint_enforces_rate_limit(api: tuple[TestClient, sessionmaker]) -> None:
+    client, _ = api
+    statuses = []
+    for index in range(1, 12):
+        guardian_wallet = f"0x{index:040x}"
+        response = client.post(
+            "/api/guardians",
+            json={"sender_wallet": SENDER, "guardian_wallet": guardian_wallet},
+        )
+        statuses.append(response.status_code)
+    assert statuses == [201] * 10 + [429]
+
+
+@pytest.mark.parametrize("failure", [RuntimeError("Gemini API unavailable"), TimeoutError("Gemini timed out")])
+def test_gemini_api_error_and_timeout_use_deterministic_fallback(
+    api: tuple[TestClient, sessionmaker], monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    client, _ = api
+    monkeypatch.setattr(gemini_settings, "gemini_api_key", "test-key-not-used")
+
+    class BrokenGeminiModels:
+        def generate_content(self, **kwargs):
+            raise failure
+
+    class BrokenGeminiClient:
+        models = BrokenGeminiModels()
+
+    monkeypatch.setattr(gemini_service.genai, "Client", lambda **kwargs: BrokenGeminiClient())
+    response = client.post(
+        "/api/risk/analyze",
+        json={
+            "sender_wallet": SENDER,
+            "recipient_wallet": RECIPIENT,
+            "amount": "500",
+            "recipient_first_time": True,
+            "previous_transaction_count": 0,
+            "address_verified": False,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["risk_score"] == 75
+    assert response.json()["risk_level"] == "HIGH"
+    assert response.json()["recommended_action"] == "ESCROW"
+
+
 def test_transaction_create_list_duplicate_hash_and_security_status(
     api: tuple[TestClient, sessionmaker]
 ) -> None:
@@ -203,7 +263,10 @@ def test_transaction_create_list_duplicate_hash_and_security_status(
     assert len(listed.json()) == 1
     assert listed.json()[0]["status"] == "PENDING"
 
-    duplicate = client.post("/api/transactions", json=transaction_body)
+    duplicate = client.post(
+        "/api/transactions",
+        json={**transaction_body, "transaction_hash": tx_hash.lower()},
+    )
     assert duplicate.status_code == 409
 
     security = client.get(f"/api/security/status/{SENDER}")
@@ -212,5 +275,9 @@ def test_transaction_create_list_duplicate_hash_and_security_status(
 
     invalid = client.post("/api/transactions", json={**transaction_body, "amount": 0})
     assert invalid.status_code == 422
+    invalid_hash = client.post(
+        "/api/transactions", json={**transaction_body, "transaction_hash": "0x1234"}
+    )
+    assert invalid_hash.status_code == 422
     with sessions() as session:
         assert session.scalar(select(func.count()).select_from(Transaction)) == 1

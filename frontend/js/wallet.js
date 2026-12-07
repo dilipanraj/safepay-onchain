@@ -3,7 +3,9 @@
  * Load this file as an ES module. Contract addresses come from a verified deployment;
  * none are hard-coded because SafePay has not been deployed yet.
  */
-import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.17.0/+esm";
+const ethers = globalThis.ethers?.BrowserProvider
+  ? globalThis.ethers
+  : (await import("https://cdn.jsdelivr.net/npm/ethers@6.17.0/+esm")).ethers;
 import deploymentConfig from "./contracts.config.js";
 
 export const BASE_SEPOLIA_CHAIN_ID = 84532;

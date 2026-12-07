@@ -214,6 +214,10 @@ describe("SafeEscrow", function () {
 
       await expect(escrow.connect(stranger).approveByGuardian(escrowId))
         .to.be.revertedWithCustomError(escrow, "NotAssignedGuardian").withArgs(stranger.address, escrowId);
+      await expect(escrow.connect(sender).approveByGuardian(escrowId))
+        .to.be.revertedWithCustomError(escrow, "NotAssignedGuardian").withArgs(sender.address, escrowId);
+      await expect(escrow.connect(recipient).approveByGuardian(escrowId))
+        .to.be.revertedWithCustomError(escrow, "NotAssignedGuardian").withArgs(recipient.address, escrowId);
       await expect(escrow.connect(recipient).release(escrowId))
         .to.be.revertedWithCustomError(escrow, "HoldPeriodActive");
       await movePast(releaseAt);
@@ -252,6 +256,11 @@ describe("SafeEscrow", function () {
   describe("emergency outgoing freeze", function () {
     it("freezes only the caller's new escrows and requires the same sender to unfreeze", async function () {
       const { sender, otherSender, recipient, stranger, escrow } = await deployFixture();
+      await escrow.connect(stranger).freezeOutgoing();
+      expect(await escrow.outgoingFrozen(stranger.address)).to.equal(true);
+      expect(await escrow.outgoingFrozen(sender.address)).to.equal(false);
+      await escrow.connect(stranger).unfreezeOutgoing();
+
       await expect(escrow.connect(sender).freezeOutgoing())
         .to.emit(escrow, "OutgoingFrozen").withArgs(sender.address);
       expect(await escrow.outgoingFrozen(sender.address)).to.equal(true);
