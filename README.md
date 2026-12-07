@@ -1,37 +1,42 @@
-# safepay-onchain
 # 🛡️ SafePay Onchain
 
-**Risk-Adaptive, Walletless, Gasless Stablecoin Payments for First-Time Users**  
-*Submitted by Team **Eleven** for **Code Relay 5.0** (IIT Bhubaneswar) — Web3 Track: Onchain Payments*
+**UPI-Inspired Stablecoin Payment Safety Layer on Base Sepolia Testnet**  
+*Built by Team **Eleven** (Dilipan Raj & Fahima) for **Code Relay 5.0 — IIT Bhubaneswar** (Web3: Onchain Payments Track)*
+
+> ⚠️ **Testnet Disclaimer:** SafePay Onchain operates strictly on **Base Sepolia Testnet (Chain ID 84532)** using synthetic `MockUSDC` tokens with **no real monetary value**. Never use real funds, mainnet wallets, or enter seed phrases/private keys.
 
 ---
 
-## 💡 Overview
-First-time Web3 users face two major barriers: complex 12-word seed phrases and volatile gas tokens, paired with the fear that a single wrong address or social-engineering scam causes permanent, irreversible loss of funds.
+## 🚨 The Problem
+Crypto payments are intimidating and unforgiving for everyday users. A single wrong digit in a recipient address or falling for a scam link results in permanent, irreversible loss of funds—with no "undo" button, no fraud warning, and no trusted family co-signer.
 
-**SafePay Onchain** brings UPI-like simplicity and smart safety guardrails to stablecoin payments on **Base Sepolia**:
-- **Walletless Passkey Onboarding:** Sign in with device biometrics (ERC-4337 Smart Account) — zero seed phrases and zero native ETH required for gas (sponsored via Paymaster).
-- **AI Contextual Risk Engine:** Evaluates transfer amount, recipient history, and contact mismatches in real time (`Low`, `Medium`, `High`, `Critical`).
-- **Onchain Time-Lock Escrow (Undo Window):** High-risk or first-time P2P transfers lock inside `SafeEscrow.sol` for a configurable holding window, letting senders click **Cancel & Reclaim** before settlement if scammed.
-- **Guardian Co-Pilot & Emergency Kill Switch:** Critical transfers require trusted guardian co-approval; one tap freezes outgoing transfers onchain.
-- **Vernacular Voice Alerts:** Spoken audio warnings in English, Hindi, and Tamil via the Browser Web Speech API.
-
-> **Prior Work Disclosure:** SafePay Onchain is a ground-up Web3 smart-account architecture inspired by our earlier Web2 UI/risk-scoring prototype (*SafeFinance*), with all Solidity smart contracts, ERC-4337 passkey flows, and onchain escrow logic engineered fresh for Code Relay 5.0.
-
----
-
-## 🛠️ Tech Stack
-- **Network:** Base Sepolia Testnet (`Chain ID: 84532`) — *Testnet/synthetic USDC only*
-- **Smart Contracts:** Solidity `^0.8.20`, OpenZeppelin (`SafeEscrow.sol`, `MockUSDC.sol`)
-- **Account Abstraction:** ERC-4337 Passkeys + Paymaster (ZeroDev / Pimlico), `viem`, `wagmi`
-- **Frontend:** React, Vite, Tailwind CSS, Lucide Icons
-- **AI & Voice:** Google Gemini API (`gemini-2.5-flash`) + Browser Web Speech API
+## 💡 The Solution
+**SafePay Onchain** brings the simplicity and safety guardrails of Indian UPI apps to Web3 stablecoin payments:
+1. **AI Pre-Transaction Risk Analysis:** Google Gemini (with deterministic Python fallback rules) evaluates first-time recipients, unusual amounts, and address/name mismatches before any transaction is signed.
+2. **Smart-Contract Escrow & Safety Window:** Low-risk transfers settle immediately, while elevated-risk transfers automatically route into `SafeEscrow.sol` with a configurable countdown timer (90-second default for demo).
+3. **One-Click Cancel & Reclaim:** Senders can cancel pending escrow transfers and reclaim 100% of their funds directly onchain before the safety window expires.
+4. **Trusted Guardian Multi-Sig:** High-risk or critical transfers require onchain approval from a user-designated Trusted Guardian.
+5. **Emergency Kill Switch:** Contract-enforced outgoing transfer freeze to stop unauthorized drains immediately.
+6. **Multilingual Voice Warnings:** Browser voice alerts (`Web Speech API`) in **English, Hindi, and Tamil** warn users before high-risk transfers.
 
 ---
 
-## 🚀 Local Setup
+## 🏗️ Tech Stack
+* **Frontend:** HTML5, CSS3, Vanilla JavaScript (ES6+), `ethers.js` v6, Lucide Icons, Web Speech API
+* **Backend:** Python 3.11+, FastAPI, Uvicorn, Pydantic, SQLAlchemy, Alembic
+* **Database:** PostgreSQL (Supabase compatible)
+* **Smart Contracts:** Solidity `^0.8.20`, OpenZeppelin Contracts, Hardhat
+* **Blockchain Network:** Base Sepolia Testnet (`Chain ID: 84532`)
+* **AI Engine:** Google Gemini API (Structured JSON Output + Deterministic Python Fallback)
 
-1. **Clone the repository:**
-   ```bash
-   git clone [https://github.com/dilipanraj/safepay-onchain.git](https://github.com/dilipanraj/safepay-onchain.git)
-   cd safepay-onchain
+---
+
+## 📁 Project Structure
+```text
+safepay-onchain/
+├── frontend/          # HTML, CSS, Vanilla JS, ethers.js, Web Speech API
+├── backend/           # Python FastAPI REST API, Gemini risk engine, SQLAlchemy models
+├── contracts/         # Solidity smart contracts (MockUSDC, SafeEscrow), Hardhat tests & deploy scripts
+├── docs/              # Architecture, API reference, deployment & demo guide
+├── .gitignore
+└── README.md
