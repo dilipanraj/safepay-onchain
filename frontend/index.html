@@ -3,583 +3,486 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SafePay Onchain — UPI-Inspired Web3 Payment Security</title>
+  <title>SafePay Onchain — Safe UPI-Style Web3 Payments</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./css/style.css" />
-  <link rel="stylesheet" href="./css/dashboard.css" />
-  <link rel="stylesheet" href="./css/responsive.css" />
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
 </head>
 <body>
-  <!-- Testnet Disclaimer Banner -->
-  <div class="testnet-banner" role="region" aria-label="Testnet Disclaimer">
-    <div class="container testnet-banner-inner">
-      <i data-lucide="flask-conical"></i>
-      <span>
-        <strong>BASE SEPOLIA TESTNET ONLY (Chain ID: 84532):</strong>
-        Uses synthetic MockUSDC with zero real monetary value. Never use real funds or share seed phrases/private keys.
-      </span>
-    </div>
+  <!-- Clear Testnet Notice -->
+  <div class="testnet-strip">
+    <i data-lucide="flask-conical"></i>
+    <span><strong>Base Sepolia Testnet Only (Chain ID: 84532)</strong> • Synthetic MockUSDC (No Real Money)</span>
   </div>
 
-  <!-- Top Navigation Bar -->
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <div class="brand" id="brand-home" role="button" tabindex="0">
-        <div class="brand-icon">
-          <i data-lucide="shield-check"></i>
-        </div>
-        <div class="brand-copy">
-          <span class="brand-title">SafePay <span class="accent-text">Onchain</span></span>
-          <span class="brand-sub">UPI-Inspired Stablecoin Safety Layer</span>
-        </div>
+  <!-- GPay-Inspired Top Header -->
+  <header class="gpay-topbar">
+    <div class="container topbar-row">
+      <!-- Search Pill (Just like GPay) -->
+      <div class="gpay-search-pill">
+        <i data-lucide="search"></i>
+        <input type="text" id="search-people-input" placeholder="Pay wallet address or contact name" aria-label="Search people or wallet" />
       </div>
 
-      <div class="topbar-controls">
-        <!-- Multilingual Voice Controls -->
-        <div class="voice-pill" title="Voice Warning Settings">
-          <i data-lucide="volume-2" id="voice-status-icon"></i>
+      <!-- Voice & Profile Controls -->
+      <div class="topbar-right">
+        <div class="voice-chip" title="Choose Voice Warning Language">
+          <i data-lucide="volume-2"></i>
           <select id="voice-lang-select" aria-label="Voice warning language">
             <option value="en">English</option>
-            <option value="hi">हिन्दी (Hindi)</option>
-            <option value="ta">தமிழ் (Tamil)</option>
+            <option value="hi">हिन्दी</option>
+            <option value="ta">தமிழ்</option>
           </select>
-          <button type="button" class="icon-btn" id="btn-voice-mute" title="Mute or Unmute Voice Alerts" aria-label="Mute or unmute voice alerts">
+          <button type="button" class="round-icon-btn" id="btn-voice-mute" title="Mute / Unmute Voice">
             <i data-lucide="bell-ring"></i>
           </button>
-          <button type="button" class="icon-btn" id="btn-voice-test" title="Test Voice Alert" aria-label="Test voice alert">
-            <i data-lucide="play"></i>
-          </button>
         </div>
 
-        <!-- Chain Status Badge -->
-        <div class="network-badge" id="network-badge">
-          <span class="dot dot-warning" id="network-dot"></span>
-          <span id="network-label">Disconnected</span>
-        </div>
-
-        <!-- Wallet Connect Button -->
-        <button type="button" class="btn btn-primary btn-sm" id="btn-connect-wallet">
+        <button type="button" class="btn btn-blue btn-sm" id="btn-connect-wallet">
           <i data-lucide="wallet"></i>
-          <span id="wallet-btn-text">Connect MetaMask</span>
+          <span id="wallet-btn-text">Connect Wallet</span>
+        </button>
+
+        <!-- Circular Profile Avatar (Opens Profile & Settings like GPay) -->
+        <button type="button" class="avatar-circle-btn" id="btn-profile-avatar" title="Profile & Security Settings">
+          <span id="profile-avatar-initial">T</span>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Primary App View Switcher -->
-  <nav class="app-nav hidden" id="app-nav" aria-label="Primary Navigation">
-    <div class="container app-nav-inner">
-      <button type="button" class="nav-tab active" data-view="dashboard">
-        <i data-lucide="layout-dashboard"></i>
-        <span>Dashboard</span>
-      </button>
-      <button type="button" class="nav-tab" data-view="send">
-        <i data-lucide="send"></i>
-        <span>Send &amp; Risk Check</span>
-      </button>
-      <button type="button" class="nav-tab" data-view="escrow">
-        <i data-lucide="hourglass"></i>
-        <span>Escrow Vault</span>
-        <span class="nav-badge hidden" id="escrow-count-badge">0</span>
-      </button>
-      <button type="button" class="nav-tab" data-view="guardian">
-        <i data-lucide="user-check"></i>
-        <span>Trusted Guardian</span>
-      </button>
-      <button type="button" class="nav-tab" data-view="history">
-        <i data-lucide="history"></i>
-        <span>History</span>
-      </button>
-    </div>
-  </nav>
-
-  <main class="container main-content">
-    <!-- ==================== VIEW 1: LANDING ==================== -->
-    <section id="view-landing" class="view active">
-      <div class="hero-card">
-        <div class="hero-badge">
-          <i data-lucide="sparkles"></i>
-          <span>Code Relay 5.0 • IIT Bhubaneswar • Web3 Onchain Payments</span>
-        </div>
-
-        <h1>Send Stablecoins with <span class="accent-text">UPI-Level Safety</span></h1>
-        <p class="hero-lead">
-          Web3 transfers are irreversible—one mistyped address or deceptive link causes permanent loss.
-          SafePay Onchain adds pre-transaction AI risk scoring, a 90-second smart-contract escrow window,
-          one-click reclaim, multilingual voice alerts, Trusted Guardian approval, and an emergency kill switch.
-        </p>
-
-        <div class="hero-actions">
-          <button type="button" class="btn btn-primary btn-lg" id="btn-hero-connect">
-            <i data-lucide="wallet"></i>
-            <span>Connect MetaMask Wallet</span>
-          </button>
-          <button type="button" class="btn btn-secondary btn-lg" id="btn-hero-open-app">
-            <i data-lucide="layout-dashboard"></i>
-            <span>Enter SafePay Dashboard</span>
-          </button>
-        </div>
-
-        <div class="how-it-works">
-          <div class="section-heading">
-            <h2>How SafePay Protects Every Transfer</h2>
-            <p class="label-muted">Four layers of protection before and after you click Pay</p>
-          </div>
-
-          <div class="steps-grid">
-            <div class="step-card">
-              <div class="step-top">
-                <span class="step-num">01</span>
-                <i data-lucide="brain-circuit" class="step-icon"></i>
-              </div>
-              <h3>AI Pre-Transaction Scan</h3>
-              <p>Gemini AI + deterministic Python rules inspect first-time recipients, unusual amounts, and address/name mismatches before signing.</p>
+  <main class="container page-wrap">
+    <!-- ==================== HOME VIEW (GPAY STYLE) ==================== -->
+    <section id="view-home" class="view active">
+      <!-- Soft Pastel Illustration Banner + Balance -->
+      <div class="gpay-hero-banner">
+        <div class="banner-content">
+          <div class="banner-balance-block">
+            <span class="balance-caption">Available Testnet Balance</span>
+            <div class="balance-big-row">
+              <span class="balance-big" id="home-balance-amount">0.00</span>
+              <span class="balance-unit">MockUSDC</span>
             </div>
-
-            <div class="step-card">
-              <div class="step-top">
-                <span class="step-num">02</span>
-                <i data-lucide="lock" class="step-icon"></i>
-              </div>
-              <h3>Smart-Contract Escrow</h3>
-              <p>Elevated-risk transfers route into <code>SafeEscrow.sol</code> with an onchain 90-second safety hold window instead of instant loss.</p>
-            </div>
-
-            <div class="step-card">
-              <div class="step-top">
-                <span class="step-num">03</span>
-                <i data-lucide="rotate-ccw" class="step-icon"></i>
-              </div>
-              <h3>One-Click Cancel &amp; Reclaim</h3>
-              <p>Change your mind or spot an error during the safety window? Cancel directly onchain and reclaim 100% of your testnet MockUSDC.</p>
-            </div>
-
-            <div class="step-card">
-              <div class="step-top">
-                <span class="step-num">04</span>
-                <i data-lucide="shield-alert" class="step-icon"></i>
-              </div>
-              <h3>Guardian &amp; Kill Switch</h3>
-              <p>Critical transfers require Trusted Guardian approval, and the Emergency Kill Switch freezes outgoing transfers immediately.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== VIEW 2: DASHBOARD ==================== -->
-    <section id="view-dashboard" class="view hidden">
-      <div class="dashboard-grid">
-        <!-- Synthetic Balance & Faucet Card -->
-        <div class="card balance-card">
-          <div class="card-header">
-            <div>
-              <span class="label-muted">Synthetic Testnet Balance (Zero Real Value)</span>
-              <div class="balance-row">
-                <h2 class="balance-amount" id="dash-usdc-balance">0.00</h2>
-                <span class="currency-tag">MockUSDC</span>
-              </div>
-            </div>
-            <button type="button" class="btn btn-outline btn-sm" id="btn-faucet">
-              <i data-lucide="droplets"></i>
-              <span>Mint Testnet USDC</span>
-            </button>
-          </div>
-
-          <div class="wallet-strip">
-            <span class="label-muted">Connected Wallet:</span>
-            <code id="dash-wallet-address">Not connected</code>
-            <button type="button" class="icon-btn" id="btn-copy-address" title="Copy Wallet Address" aria-label="Copy wallet address">
-              <i data-lucide="copy"></i>
-            </button>
-            <button type="button" class="icon-btn" id="btn-refresh-balance" title="Refresh Onchain Balance" aria-label="Refresh balance">
-              <i data-lucide="refresh-cw"></i>
-            </button>
-          </div>
-
-          <div class="status-banner hidden" id="faucet-status"></div>
-
-          <div class="quick-actions">
-            <button type="button" class="btn btn-primary" data-goto="send">
-              <i data-lucide="arrow-up-right"></i>
-              <span>Send Payment</span>
-            </button>
-            <button type="button" class="btn btn-secondary" id="btn-open-receive">
-              <i data-lucide="arrow-down-left"></i>
-              <span>Receive</span>
-            </button>
-            <button type="button" class="btn btn-secondary" data-goto="escrow">
-              <i data-lucide="hourglass"></i>
-              <span>Escrow Vault</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Emergency Kill Switch Card -->
-        <div class="card security-card" id="killswitch-card">
-          <div class="card-header">
-            <div class="title-with-icon">
-              <i data-lucide="octagon-alert" class="text-danger"></i>
-              <h3>Emergency Kill Switch</h3>
-            </div>
-            <span class="status-pill status-safe" id="killswitch-badge">UNFROZEN • ACTIVE</span>
-          </div>
-
-          <p class="card-desc">
-            Contract-enforced outgoing transfer freeze. Only your authorized wallet can freeze or unfreeze your outgoing payments onchain.
-          </p>
-
-          <div class="killswitch-control">
-            <button type="button" class="btn btn-danger btn-full" id="btn-toggle-killswitch">
-              <i data-lucide="shield-off"></i>
-              <span id="killswitch-btn-text">Freeze Outgoing Transfers</span>
-            </button>
-          </div>
-
-          <div class="status-banner hidden" id="killswitch-status-msg"></div>
-        </div>
-      </div>
-
-      <!-- Lower Dashboard Grid -->
-      <div class="dashboard-secondary">
-        <div class="card">
-          <div class="card-header">
-            <h3>Security Guardrails</h3>
-            <span class="badge badge-info">Onchain + AI</span>
-          </div>
-          <ul class="guardrail-list">
-            <li>
-              <span>Backend &amp; AI Risk Engine</span>
-              <span class="badge badge-low" id="status-ai-engine">Checking...</span>
-            </li>
-            <li>
-              <span>Default Escrow Hold Window</span>
-              <span class="mono-sm">90 Seconds (Contract Enforced)</span>
-            </li>
-            <li>
-              <span>Trusted Guardian</span>
-              <span class="mono-sm" id="dash-guardian-address">Not Set</span>
-            </li>
-            <li>
-              <span>Voice Alert Language</span>
-              <span class="badge badge-info" id="dash-voice-lang">English</span>
-            </li>
-          </ul>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <h3>Recent Activity</h3>
-            <button type="button" class="btn-link" data-goto="history">View All →</button>
-          </div>
-          <div id="dash-recent-list" class="recent-list">
-            <p class="empty-state">No transfers yet. Mint synthetic MockUSDC from the faucet and run a test transfer.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== VIEW 3: SEND & AI RISK ANALYSIS ==================== -->
-    <section id="view-send" class="view hidden">
-      <div class="send-layout">
-        <!-- Payment Details Form -->
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2>Send Testnet MockUSDC</h2>
-              <p class="label-muted">AI risk analysis runs before MetaMask prompts for signature</p>
-            </div>
-            <span class="badge badge-info">Base Sepolia</span>
-          </div>
-
-          <form id="send-payment-form" class="form-stack">
-            <div class="form-group">
-              <label for="input-recipient-address">Recipient Wallet Address</label>
-              <input
-                type="text"
-                id="input-recipient-address"
-                placeholder="0x0000000000000000000000000000000000000000"
-                required
-                autocomplete="off"
-                spellcheck="false"
-              />
-            </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label for="input-recipient-name">Recipient Display Name</label>
-                <input
-                  type="text"
-                  id="input-recipient-name"
-                  placeholder="e.g., Campus Cafe / Alice"
-                  required
-                />
-              </div>
-
-              <div class="form-group">
-                <label for="input-amount">Amount (MockUSDC)</label>
-                <input
-                  type="number"
-                  id="input-amount"
-                  placeholder="25.00"
-                  step="0.01"
-                  min="0.01"
-                  required
-                />
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label for="input-note">Payment Note (Optional)</label>
-              <input
-                type="text"
-                id="input-note"
-                placeholder="Team lunch, event ticket, etc."
-                maxlength="140"
-              />
-            </div>
-
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary btn-full" id="btn-analyze-risk">
-                <i data-lucide="scan-search"></i>
-                <span>Analyze Risk</span>
+            <div class="banner-pills">
+              <button type="button" class="pill-dashed" id="btn-pill-faucet">
+                <i data-lucide="plus-circle"></i>
+                <span>Add 500 Free Test USDC</span>
+              </button>
+              <button type="button" class="pill-solid" id="btn-pill-copy-wallet" title="Click to copy wallet address">
+                <span id="home-wallet-pill-text">Wallet: Not Connected</span>
+                <i data-lucide="copy"></i>
               </button>
             </div>
+          </div>
+
+          <!-- Friendly Vector Town Illustration -->
+          <svg class="banner-svg" viewBox="0 0 260 130" fill="none" aria-hidden="true">
+            <rect x="18" y="42" width="46" height="72" rx="6" fill="#cfe2ff" />
+            <rect x="28" y="54" width="10" height="12" rx="2" fill="#9ec5fe" />
+            <rect x="44" y="54" width="10" height="12" rx="2" fill="#9ec5fe" />
+            <rect x="28" y="74" width="10" height="12" rx="2" fill="#9ec5fe" />
+            <rect x="44" y="74" width="10" height="12" rx="2" fill="#9ec5fe" />
+            <rect x="82" y="26" width="58" height="88" rx="8" fill="#bdd7fe" />
+            <rect x="96" y="42" width="12" height="14" rx="2" fill="#ffffff" />
+            <rect x="116" y="42" width="12" height="14" rx="2" fill="#ffffff" />
+            <rect x="96" y="64" width="12" height="14" rx="2" fill="#ffffff" />
+            <rect x="116" y="64" width="12" height="14" rx="2" fill="#ffffff" />
+            <circle cx="195" cy="78" r="26" fill="#a3cfbb" opacity="0.65" />
+            <rect x="192" y="88" width="6" height="26" rx="3" fill="#6ea8fe" />
+            <path d="M0 114 H260" stroke="#9ec5fe" stroke-width="4" stroke-linecap="round" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- GPay 8-Icon Quick Action Grid -->
+      <div class="gpay-card">
+        <div class="action-grid-8">
+          <button type="button" class="gpay-action-tile" data-goto="send">
+            <div class="tile-icon-wrap"><i data-lucide="send"></i></div>
+            <span>Pay Wallet</span>
+          </button>
+
+          <button type="button" class="gpay-action-tile" data-goto="escrow">
+            <div class="tile-icon-wrap">
+              <i data-lucide="hourglass"></i>
+              <span class="tile-badge hidden" id="escrow-home-badge">0</span>
+            </div>
+            <span>Escrow Vault</span>
+          </button>
+
+          <button type="button" class="gpay-action-tile" id="btn-grid-killswitch">
+            <div class="tile-icon-wrap tile-danger" id="killswitch-tile-icon"><i data-lucide="octagon-alert"></i></div>
+            <span id="grid-killswitch-label">Freeze Pay</span>
+          </button>
+
+          <button type="button" class="gpay-action-tile" id="btn-grid-receive">
+            <div class="tile-icon-wrap"><i data-lucide="qr-code"></i></div>
+            <span>Receive QR</span>
+          </button>
+
+          <button type="button" class="gpay-action-tile" id="btn-grid-faucet">
+            <div class="tile-icon-wrap"><i data-lucide="droplets"></i></div>
+            <span>Mint USDC</span>
+          </button>
+
+          <button type="button" class="gpay-action-tile" data-goto="guardian">
+            <div class="tile-icon-wrap"><i data-lucide="heart-handshake"></i></div>
+            <span>UPI Circle</span>
+          </button>
+
+          <button type="button" class="gpay-action-tile" id="btn-grid-voice">
+            <div class="tile-icon-wrap"><i data-lucide="volume-2"></i></div>
+            <span>Voice Help</span>
+          </button>
+
+          <button type="button" class="gpay-action-tile" data-goto="history">
+            <div class="tile-icon-wrap"><i data-lucide="receipt-text"></i></div>
+            <span>History</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- People Section (Circular Avatars just like GPay) -->
+      <div class="gpay-card">
+        <div class="section-row">
+          <h2>People</h2>
+          <span class="small-label">Tap a person to send safely</span>
+        </div>
+        <div class="people-grid" id="people-grid"></div>
+      </div>
+
+      <!-- Recent Activity Card -->
+      <div class="gpay-card">
+        <div class="section-row">
+          <h2>Recent Payments</h2>
+          <button type="button" class="text-btn" data-goto="history">See all &gt;</button>
+        </div>
+        <div id="home-recent-list" class="clean-list">
+          <p class="empty-msg">No payments yet. Tap <strong>Add 500 Free Test USDC</strong> above to begin.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SEND & AI RISK CHECK VIEW ==================== -->
+    <section id="view-send" class="view hidden">
+      <div class="subpage-header">
+        <button type="button" class="back-btn" data-goto="home" aria-label="Back to Home">
+          <i data-lucide="arrow-left"></i>
+        </button>
+        <h1>Send MockUSDC</h1>
+      </div>
+
+      <div class="two-col-grid">
+        <div class="gpay-card">
+          <h2 class="card-title">1. Enter Payment Details</h2>
+          <p class="subtext">We check every payment for safety before asking your wallet to sign.</p>
+
+          <form id="send-payment-form" class="stack-lg">
+            <div class="field">
+              <label for="input-recipient-name">Recipient Name</label>
+              <input type="text" id="input-recipient-name" placeholder="e.g., Ramesh Medicals" required />
+            </div>
+
+            <div class="field">
+              <label for="input-recipient-address">Recipient Wallet Address (0x...)</label>
+              <input type="text" id="input-recipient-address" placeholder="0x742d35Cc6634C0532925a3b844Bc454e4438f44e" required spellcheck="false" />
+            </div>
+
+            <div class="field">
+              <label for="input-amount">Amount (MockUSDC)</label>
+              <input type="number" id="input-amount" placeholder="50.00" step="0.01" min="0.01" required />
+            </div>
+
+            <div class="field">
+              <label for="input-note">Note (Optional)</label>
+              <input type="text" id="input-note" placeholder="Groceries, medicines, bill split" />
+            </div>
+
+            <button type="submit" class="btn btn-blue btn-lg btn-block" id="btn-analyze-risk">
+              <i data-lucide="shield-check"></i>
+              <span>Check Safety Before Paying</span>
+            </button>
           </form>
         </div>
 
-        <!-- Risk Analysis Result Panel -->
-        <div class="card risk-card" id="risk-panel">
-          <div class="card-header">
-            <h3>Pre-Transaction Risk Report</h3>
-            <span class="risk-pill risk-neutral" id="risk-level-badge">AWAITING SCAN</span>
+        <div class="gpay-card" id="risk-panel">
+          <div class="section-row">
+            <h2 class="card-title">2. Safety Check Result</h2>
+            <span class="risk-tag risk-neutral" id="risk-level-badge">NOT CHECKED YET</span>
           </div>
 
-          <!-- Placeholder before analysis -->
-          <div id="risk-placeholder" class="risk-placeholder">
+          <div id="risk-placeholder" class="placeholder-box">
             <i data-lucide="shield-question"></i>
-            <p>Fill in the recipient address and amount, then click <strong>Analyze Risk</strong> to inspect safety signals before signing.</p>
+            <p>Fill in the details on the left and tap <strong>Check Safety Before Paying</strong>.</p>
           </div>
 
-          <!-- Populated after analysis -->
-          <div id="risk-results" class="risk-results hidden">
-            <div class="score-header">
+          <div id="risk-results" class="hidden">
+            <div class="score-summary">
               <div>
-                <span class="label-muted">Risk Score</span>
-                <div class="score-value"><span id="risk-score-num">0</span><small>/100</small></div>
+                <span class="small-label">Safety Risk Score</span>
+                <div class="big-score"><span id="risk-score-num">0</span><small> / 100</small></div>
               </div>
-              <div class="suggested-box">
-                <span class="label-muted">Suggested Action</span>
-                <strong id="risk-recommended-action">PROCEED</strong>
-              </div>
-            </div>
-
-            <div class="score-bar-track">
-              <div class="score-bar-fill" id="risk-score-bar" style="width: 0%"></div>
-            </div>
-
-            <div class="risk-flags-grid">
-              <div class="flag-chip" id="flag-first-time">
-                <i data-lucide="user-plus"></i>
-                <span>Recipient: <strong id="flag-first-time-val">—</strong></span>
-              </div>
-              <div class="flag-chip" id="flag-unusual-amount">
-                <i data-lucide="banknote"></i>
-                <span>Amount: <strong id="flag-amount-val">—</strong></span>
-              </div>
-              <div class="flag-chip" id="flag-address-check">
-                <i data-lucide="check-circle-2"></i>
-                <span>Address: <strong id="flag-address-val">—</strong></span>
+              <div class="right-align">
+                <span class="small-label">Recommended Step</span>
+                <strong id="risk-recommended-action" class="action-label">PROCEED</strong>
               </div>
             </div>
 
-            <div class="risk-details-block">
-              <h4>Risk Explanation &amp; Signals</h4>
-              <ul id="risk-reasons-list" class="reasons-list"></ul>
-              <ul id="risk-warnings-list" class="warnings-list"></ul>
+            <div class="meter-track">
+              <div class="meter-fill" id="risk-score-bar" style="width: 0%"></div>
             </div>
 
-            <div class="route-notice" id="payment-route-notice">
+            <div class="check-pills">
+              <div class="check-chip">Recipient: <strong id="flag-first-time-val">—</strong></div>
+              <div class="check-chip">Amount: <strong id="flag-amount-val">—</strong></div>
+              <div class="check-chip">Address: <strong id="flag-address-val">—</strong></div>
+            </div>
+
+            <div class="explanation-box">
+              <h3>Why this score?</h3>
+              <ul id="risk-reasons-list" class="bullet-list"></ul>
+              <ul id="risk-warnings-list" class="warning-bullets"></ul>
+            </div>
+
+            <div class="info-callout">
               <i data-lucide="info"></i>
-              <span id="payment-route-text">Low-risk transfers settle directly; elevated-risk transfers route into SafeEscrow (90s safety window).</span>
+              <span id="payment-route-text">Low-risk payments go straight through. Higher-risk payments wait 90 seconds in Escrow so you can cancel if needed.</span>
             </div>
 
-            <div class="risk-actions">
-              <button type="button" class="btn btn-secondary" id="btn-replay-voice">
+            <div class="action-pair">
+              <button type="button" class="btn btn-light btn-lg" id="btn-replay-voice">
                 <i data-lucide="volume-2"></i>
-                <span>Play Voice Alert</span>
+                <span>Hear Alert</span>
               </button>
-              <button type="button" class="btn btn-primary" id="btn-continue-payment">
-                <i data-lucide="arrow-right-circle"></i>
-                <span id="continue-payment-label">Continue Payment</span>
+              <button type="button" class="btn btn-blue btn-lg" id="btn-continue-payment">
+                <span id="continue-payment-label">Pay Now</span>
+                <i data-lucide="arrow-right"></i>
               </button>
             </div>
-
-            <div class="status-banner hidden" id="payment-tx-status"></div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== VIEW 4: ESCROW VAULT ==================== -->
+    <!-- ==================== ESCROW VAULT VIEW ==================== -->
     <section id="view-escrow" class="view hidden">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2>Smart-Contract Escrow Vault</h2>
-            <p class="label-muted">
-              Countdown timers are synchronized with <code>SafeEscrow.sol</code> unlock timestamps (display is informational; contract rules enforce cancel/release).
-            </p>
-          </div>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-escrows">
-            <i data-lucide="refresh-cw"></i>
-            <span>Sync Onchain State</span>
-          </button>
-        </div>
+      <div class="subpage-header">
+        <button type="button" class="back-btn" data-goto="home" aria-label="Back to Home">
+          <i data-lucide="arrow-left"></i>
+        </button>
+        <h1>Escrow Safety Window</h1>
+      </div>
 
-        <div id="escrow-list" class="escrow-grid">
-          <p class="empty-state">No active or recent escrows found. High-risk transfers automatically lock here for 90 seconds.</p>
+      <div class="gpay-card">
+        <p class="subtext">
+          Payments flagged as Medium, High, or Critical wait here for <strong>90 seconds</strong>. You can tap <strong>Cancel &amp; Get Money Back</strong> anytime before the timer reaches zero.
+        </p>
+        <div id="escrow-list" class="cards-grid">
+          <p class="empty-msg">No payments waiting in Escrow right now.</p>
         </div>
       </div>
     </section>
 
-    <!-- ==================== VIEW 5: TRUSTED GUARDIAN ==================== -->
+    <!-- ==================== TRUSTED GUARDIAN (UPI CIRCLE) VIEW ==================== -->
     <section id="view-guardian" class="view hidden">
-      <div class="guardian-layout">
-        <!-- Configure Trusted Guardian -->
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2>Trusted Guardian Setup</h2>
-              <p class="label-muted">Designate a second testnet wallet to co-approve critical transfers</p>
-            </div>
-            <i data-lucide="user-shield" class="accent-text"></i>
-          </div>
+      <div class="subpage-header">
+        <button type="button" class="back-btn" data-goto="home" aria-label="Back to Home">
+          <i data-lucide="arrow-left"></i>
+        </button>
+        <h1>UPI Circle — Trusted Guardian</h1>
+      </div>
 
-          <form id="guardian-form" class="form-stack">
-            <div class="form-group">
-              <label for="input-guardian-address">Trusted Guardian Wallet Address</label>
-              <input
-                type="text"
-                id="input-guardian-address"
-                placeholder="0x..."
-                required
-                spellcheck="false"
-              />
+      <div class="two-col-grid">
+        <div class="gpay-card">
+          <h2 class="card-title">Add a Trusted Family Member</h2>
+          <p class="subtext">
+            Just like GPay UPI Circle, your Trusted Guardian must approve very large or critical transfers before money leaves your account.
+          </p>
+
+          <form id="guardian-form" class="stack-lg">
+            <div class="field">
+              <label for="input-guardian-address">Guardian Wallet Address (0x...)</label>
+              <input type="text" id="input-guardian-address" placeholder="0x..." required spellcheck="false" />
             </div>
-            <button type="submit" class="btn btn-primary">
-              <i data-lucide="save"></i>
+            <button type="submit" class="btn btn-blue btn-lg btn-block">
+              <i data-lucide="user-check"></i>
               <span>Save Trusted Guardian</span>
             </button>
           </form>
 
-          <div class="guardian-current-box">
-            <span class="label-muted">Active Guardian on Record:</span>
-            <code id="guardian-active-display">None configured</code>
-          </div>
-
-          <div class="status-banner hidden" id="guardian-save-status"></div>
-
-          <div class="mvp-note">
-            <i data-lucide="info"></i>
-            <p>
-              <strong>MVP Security Scope:</strong> Guardian approval is verified onchain for critical transfers. Neither the guardian nor any admin can seize or redirect escrowed tokens to themselves.
-            </p>
+          <div class="saved-account-card" style="margin-top: 18px;">
+            <div>
+              <span class="small-label">Current Trusted Guardian</span>
+              <code id="guardian-active-display" class="mono-code">Not set yet</code>
+            </div>
           </div>
         </div>
 
-        <!-- Pending Guardian Approvals -->
-        <div class="card">
-          <div class="card-header">
-            <h3>Critical Transfers Awaiting Approval</h3>
-            <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-guardian">
-              <i data-lucide="refresh-cw"></i>
-              <span>Refresh</span>
-            </button>
-          </div>
-
-          <div id="guardian-approvals-list" class="escrow-grid">
-            <p class="empty-state">No critical transfers currently awaiting guardian approval.</p>
+        <div class="gpay-card">
+          <h2 class="card-title">Payments Waiting for Guardian Approval</h2>
+          <div id="guardian-approvals-list" class="cards-grid">
+            <p class="empty-msg">No critical payments waiting for approval.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== VIEW 6: TRANSACTION HISTORY ==================== -->
+    <!-- ==================== HISTORY VIEW ==================== -->
     <section id="view-history" class="view hidden">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2>Transaction &amp; Risk History</h2>
-            <p class="label-muted">Onchain Base Sepolia transaction hashes paired with pre-transaction AI risk records</p>
-          </div>
-          <div class="history-filters">
-            <select id="history-filter-risk" aria-label="Filter by risk level">
-              <option value="ALL">All Risk Levels</option>
-              <option value="LOW">LOW</option>
-              <option value="MEDIUM">MEDIUM</option>
-              <option value="HIGH">HIGH</option>
-              <option value="CRITICAL">CRITICAL</option>
-            </select>
-            <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-history">
-              <i data-lucide="refresh-cw"></i>
-              <span>Refresh</span>
-            </button>
-          </div>
+      <div class="subpage-header">
+        <button type="button" class="back-btn" data-goto="home" aria-label="Back to Home">
+          <i data-lucide="arrow-left"></i>
+        </button>
+        <h1>Payment History</h1>
+      </div>
+
+      <div class="gpay-card">
+        <div class="section-row">
+          <span class="subtext">All testnet transfers and safety scores</span>
+          <select id="history-filter-risk" class="compact-select" aria-label="Filter by safety level">
+            <option value="ALL">All Payments</option>
+            <option value="LOW">Low Risk</option>
+            <option value="MEDIUM">Medium Risk</option>
+            <option value="HIGH">High Risk</option>
+            <option value="CRITICAL">Critical Risk</option>
+          </select>
         </div>
 
-        <div class="table-wrapper">
-          <table class="tx-table">
+        <div class="table-scroll">
+          <table class="gpay-table">
             <thead>
               <tr>
-                <th>Recipient</th>
+                <th>Paid To</th>
                 <th>Amount</th>
-                <th>AI Risk</th>
+                <th>Safety Level</th>
                 <th>Status</th>
-                <th>Time</th>
-                <th>Base Sepolia Tx</th>
+                <th>Receipt</th>
               </tr>
             </thead>
             <tbody id="history-table-body">
-              <tr>
-                <td colspan="6" class="empty-state">Connect wallet or complete a transfer to view history.</td>
-              </tr>
+              <tr><td colspan="5" class="empty-msg">No payments recorded yet.</td></tr>
             </tbody>
           </table>
         </div>
       </div>
     </section>
+
+    <!-- ==================== PROFILE & SETTINGS VIEW (GPAY SCREENSHOT 2 & 3) ==================== -->
+    <section id="view-profile" class="view hidden">
+      <div class="subpage-header">
+        <button type="button" class="back-btn" data-goto="home" aria-label="Back to Home">
+          <i data-lucide="arrow-left"></i>
+        </button>
+        <h1>Profile &amp; Safety Settings</h1>
+      </div>
+
+      <div class="gpay-card">
+        <div class="profile-top-row">
+          <div>
+            <h2 class="profile-big-name" id="profile-display-name">SafePay User</h2>
+            <p class="mono-code" id="profile-wallet-full">Not connected</p>
+          </div>
+          <div class="profile-huge-avatar" id="profile-avatar-large">T</div>
+        </div>
+
+        <!-- Two Pastel Pills just like GPay Profile Screenshot -->
+        <div class="pastel-stats-row">
+          <div class="pastel-pill pastel-cream">
+            <i data-lucide="coins"></i>
+            <div>
+              <strong id="profile-stat-balance">0.00 USDC</strong>
+              <span>Testnet Balance</span>
+            </div>
+          </div>
+          <div class="pastel-pill pastel-sky">
+            <i data-lucide="shield-check"></i>
+            <div>
+              <strong id="profile-stat-security">Active</strong>
+              <span>90s Escrow Guard</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Clean List Menu just like GPay -->
+        <div class="gpay-menu-list">
+          <button type="button" class="gpay-menu-item" id="btn-profile-receive">
+            <div class="menu-icon"><i data-lucide="qr-code"></i></div>
+            <div class="menu-copy">
+              <strong>Your QR &amp; Wallet Address</strong>
+              <span>Use to receive synthetic MockUSDC on Base Sepolia</span>
+            </div>
+            <i data-lucide="chevron-right" class="chevron"></i>
+          </button>
+
+          <button type="button" class="gpay-menu-item" data-goto="guardian">
+            <div class="menu-icon"><i data-lucide="heart-handshake"></i></div>
+            <div class="menu-copy">
+              <strong>UPI Circle (Trusted Guardian)</strong>
+              <span>Help people you trust approve large payments safely</span>
+            </div>
+            <i data-lucide="chevron-right" class="chevron"></i>
+          </button>
+
+          <button type="button" class="gpay-menu-item" id="btn-profile-killswitch">
+            <div class="menu-icon menu-icon-danger"><i data-lucide="octagon-alert"></i></div>
+            <div class="menu-copy">
+              <strong>Emergency Kill Switch</strong>
+              <span id="profile-killswitch-sub">Currently UNFROZEN — Tap to freeze all outgoing payments</span>
+            </div>
+            <i data-lucide="chevron-right" class="chevron"></i>
+          </button>
+
+          <div class="gpay-menu-item">
+            <div class="menu-icon"><i data-lucide="languages"></i></div>
+            <div class="menu-copy">
+              <strong>Voice Warning Language</strong>
+              <span>Spoken warnings before risky transfers</span>
+            </div>
+            <select id="profile-lang-select" class="compact-select" aria-label="Profile voice language">
+              <option value="en">English</option>
+              <option value="hi">हिन्दी (Hindi)</option>
+              <option value="ta">தமிழ் (Tamil)</option>
+            </select>
+          </div>
+
+          <a href="./login.html" class="gpay-menu-item" style="text-decoration: none; color: inherit;">
+            <div class="menu-icon"><i data-lucide="user-cog"></i></div>
+            <div class="menu-copy">
+              <strong>Switch Account or Sign Out</strong>
+              <span>Change your display name or MetaMask wallet</span>
+            </div>
+            <i data-lucide="chevron-right" class="chevron"></i>
+          </a>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <!-- Receive Payment Modal -->
-  <div class="modal-backdrop hidden" id="receive-modal" role="dialog" aria-modal="true" aria-labelledby="receive-modal-title">
-    <div class="modal-card">
-      <div class="card-header">
-        <h3 id="receive-modal-title">Receive Testnet MockUSDC</h3>
-        <button type="button" class="icon-btn" id="btn-close-receive" aria-label="Close modal">
+  <!-- Receive Address Modal -->
+  <div class="modal-overlay hidden" id="receive-modal" role="dialog" aria-modal="true">
+    <div class="gpay-card modal-box">
+      <div class="section-row">
+        <h2>Receive Testnet MockUSDC</h2>
+        <button type="button" class="round-icon-btn" id="btn-close-receive" aria-label="Close">
           <i data-lucide="x"></i>
         </button>
       </div>
-      <p class="card-desc">Share this Base Sepolia address to receive synthetic MockUSDC tokens.</p>
-      <div class="receive-address-box">
-        <code id="modal-wallet-address">Connect wallet first</code>
+      <p class="subtext">Share this Base Sepolia address to receive test tokens:</p>
+      <div class="qr-address-card">
+        <i data-lucide="qr-code" class="big-qr-icon"></i>
+        <code id="modal-wallet-address" class="mono-code">Connect wallet first</code>
       </div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-primary btn-full" id="btn-modal-copy">
-          <i data-lucide="copy"></i>
-          <span>Copy Base Sepolia Address</span>
-        </button>
-      </div>
+      <button type="button" class="btn btn-blue btn-lg btn-block" id="btn-modal-copy">
+        <i data-lucide="copy"></i>
+        <span>Copy Wallet Address</span>
+      </button>
     </div>
   </div>
 
-  <!-- Toast Notification Stack -->
-  <div class="toast-container" id="toast-container" aria-live="polite"></div>
-
+  <div class="toast-stack" id="toast-container" aria-live="polite"></div>
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>

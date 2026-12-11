@@ -4,7 +4,18 @@ import { RiskAnalysisController, isValidEthereumAddress } from "./risk.js";
 
 const BASE_SEPOLIA_CHAIN_ID_HEX = "0x14a34"; // 84532
 
+// Friendly starter contacts for the GPay-style "People" quick-pay row
+const DEFAULT_PEOPLE = [
+  { name: "Dilipan", address: "0x742d35Cc6634C0532925a3b844Bc454e4438f44e", color: "#1a73e8" },
+  { name: "Ramesh Store", address: "0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199", color: "#0d9488" },
+  { name: "Dr. Priya", address: "0xdD2FD4581271e230360230F9337D5c0430Bf44C0", color: "#9333ea" },
+  { name: "Ganesh", address: "0xbDA5747bFD65F08deb54cb465eB87D40e51B197E", color: "#e11d48" },
+  { name: "Sathish", address: "0x2546BcD3c84621e976D8185a91A922aE77ECEc30", color: "#d97706" },
+  { name: "Metro Pharmacy", address: "0xcd3B766CCDd6AE721141F452C550Ca635964ce71", color: "#2563eb" },
+];
+
 const state = {
+  displayName: "Taniya",
   walletAddress: null,
   balance: 0,
   frozen: false,
@@ -24,7 +35,7 @@ function showToast(message) {
 }
 
 function shortAddr(addr) {
-  if (!addr || addr.length < 10) return addr || "—";
+  if (!addr || addr.length < 10) return addr || "Not Connected";
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
 }
 
@@ -38,22 +49,44 @@ function persistLocalState() {
 
 function switchView(viewName) {
   document.querySelectorAll(".view").forEach((sec) => {
-    sec.classList.toggle("hidden", sec.id !== `view-${viewName}`);
-    sec.classList.toggle("active", sec.id === `view-${viewName}`);
+    const isTarget = sec.id === `view-${viewName}`;
+    sec.classList.toggle("hidden", !isTarget);
+    sec.classList.toggle("active", isTarget);
   });
-  document.querySelectorAll(".nav-tab").forEach((tab) => {
-    tab.classList.toggle("active", tab.dataset.view === viewName);
-  });
-  const nav = document.getElementById("app-nav");
-  if (nav && viewName !== "landing") {
-    nav.classList.remove("hidden");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function renderPeopleGrid(filterQuery = "") {
+  const grid = document.getElementById("people-grid");
+  if (!grid) return;
+
+  const q = filterQuery.trim().toLowerCase();
+  const filtered = q
+    ? DEFAULT_PEOPLE.filter(
+        (p) => p.name.toLowerCase().includes(q) || p.address.toLowerCase().includes(q)
+      )
+    : DEFAULT_PEOPLE;
+
+  if (!filtered.length) {
+    grid.innerHTML = `<p class="empty-msg">No matching contact. Tap <strong>Pay Wallet</strong> above to paste any 0x address.</p>`;
+    return;
   }
+
+  grid.innerHTML = filtered
+    .map(
+      (person) => `
+      <button type="button" class="person-btn" data-pay-name="${person.name}" data-pay-address="${person.address}">
+        <span class="person-circle" style="background: ${person.color};">${person.name.charAt(0).toUpperCase()}</span>
+        <span>${person.name}</span>
+      </button>
+    `
+    )
+    .join("");
 }
 
 async function connectMetaMask() {
   if (!window.ethereum) {
-    showToast("MetaMask not detected. Opening dashboard in preview mode.");
-    switchView("dashboard");
+    showToast("MetaMask not detected — you can still test everything in Demo Mode.");
     return;
   }
 
@@ -83,65 +116,72 @@ async function connectMetaMask() {
       }
     }
 
-    updateWalletUI();
-    switchView("dashboard");
-    showToast(`Connected: ${shortAddr(state.walletAddress)} on Base Sepolia`);
+    updateAllUI();
+    showToast(`Wallet connected: ${shortAddr(state.walletAddress)}`);
   } catch (err) {
-    showToast(err.message || "Wallet connection rejected.");
+    showToast(err?.message || "Wallet connection cancelled.");
   }
 }
 
-function updateWalletUI() {
+function updateAllUI() {
+  const initial = (state.displayName || "T").trim().charAt(0).toUpperCase();
+
   const walletBtnText = document.getElementById("wallet-btn-text");
-  const netDot = document.getElementById("network-dot");
-  const netLabel = document.getElementById("network-label");
-  const dashAddr = document.getElementById("dash-wallet-address");
-  const modalAddr = document.getElementById("modal-wallet-address");
-  const dashBal = document.getElementById("dash-usdc-balance");
+  const homeWalletText = document.getElementById("home-wallet-pill-text");
+  const homeBalance = document.getElementById("home-balance-amount");
+  const modalWallet = document.getElementById("modal-wallet-address");
+  const avatarInitial = document.getElementById("profile-avatar-initial");
+  const avatarLarge = document.getElementById("profile-avatar-large");
+  const profileName = document.getElementById("profile-display-name");
+  const profileWallet = document.getElementById("profile-wallet-full");
+  const profileBal = document.getElementById("profile-stat-balance");
 
-  if (state.walletAddress) {
-    if (walletBtnText) walletBtnText.textContent = shortAddr(state.walletAddress);
-    if (netDot) netDot.className = "dot dot-connected";
-    if (netLabel) netLabel.textContent = "Base Sepolia (84532)";
-    if (dashAddr) dashAddr.textContent = state.walletAddress;
-    if (modalAddr) modalAddr.textContent = state.walletAddress;
+  if (walletBtnText) {
+    walletBtnText.textContent = state.walletAddress ? shortAddr(state.walletAddress) : "Connect Wallet";
   }
+  if (homeWalletText) {
+    homeWalletText.textContent = state.walletAddress
+      ? `Wallet: ${shortAddr(state.walletAddress)}`
+      : "Wallet: Not Connected";
+  }
+  if (homeBalance) homeBalance.textContent = state.balance.toFixed(2);
+  if (modalWallet) modalWallet.textContent = state.walletAddress || "Connect wallet first";
+  if (avatarInitial) avatarInitial.textContent = initial;
+  if (avatarLarge) avatarLarge.textContent = initial;
+  if (profileName) profileName.textContent = state.displayName || "SafePay User";
+  if (profileWallet) profileWallet.textContent = state.walletAddress || "Not connected yet";
+  if (profileBal) profileBal.textContent = `${state.balance.toFixed(2)} USDC`;
 
-  if (dashBal) dashBal.textContent = state.balance.toFixed(2);
+  renderKillSwitchUI();
   renderGuardianUI();
   renderEscrowList();
   renderHistory();
 }
 
 function renderKillSwitchUI() {
-  const card = document.getElementById("killswitch-card");
-  const badge = document.getElementById("killswitch-badge");
-  const btn = document.getElementById("btn-toggle-killswitch");
-  const btnText = document.getElementById("killswitch-btn-text");
-
-  if (!card || !badge || !btn || !btnText) return;
+  const tileIcon = document.getElementById("killswitch-tile-icon");
+  const tileLabel = document.getElementById("grid-killswitch-label");
+  const profileSub = document.getElementById("profile-killswitch-sub");
+  const profileStatSec = document.getElementById("profile-stat-security");
 
   if (state.frozen) {
-    card.classList.add("is-frozen");
-    badge.className = "status-pill status-frozen";
-    badge.textContent = "FROZEN • BLOCKED";
-    btn.className = "btn btn-safe btn-full";
-    btnText.textContent = "Unfreeze Outgoing Transfers";
+    tileIcon?.classList.add("tile-frozen");
+    if (tileLabel) tileLabel.textContent = "Unfreeze Pay";
+    if (profileSub) profileSub.textContent = "FROZEN — All outgoing payments are currently blocked";
+    if (profileStatSec) profileStatSec.textContent = "FROZEN";
   } else {
-    card.classList.remove("is-frozen");
-    badge.className = "status-pill status-safe";
-    badge.textContent = "UNFROZEN • ACTIVE";
-    btn.className = "btn btn-danger btn-full";
-    btnText.textContent = "Freeze Outgoing Transfers";
+    tileIcon?.classList.remove("tile-frozen");
+    if (tileLabel) tileLabel.textContent = "Freeze Pay";
+    if (profileSub) profileSub.textContent = "Currently UNFROZEN — Tap to freeze all outgoing payments";
+    if (profileStatSec) profileStatSec.textContent = "Active";
   }
 }
 
 function renderGuardianUI() {
   const activeDisplay = document.getElementById("guardian-active-display");
-  const dashDisplay = document.getElementById("dash-guardian-address");
-  const val = state.guardianAddress || "Not configured";
-  if (activeDisplay) activeDisplay.textContent = val;
-  if (dashDisplay) dashDisplay.textContent = state.guardianAddress ? shortAddr(state.guardianAddress) : "Not Set";
+  if (activeDisplay) {
+    activeDisplay.textContent = state.guardianAddress || "Not set yet";
+  }
 
   const approvalsContainer = document.getElementById("guardian-approvals-list");
   if (!approvalsContainer) return;
@@ -151,24 +191,21 @@ function renderGuardianUI() {
   );
 
   if (!criticalPending.length) {
-    approvalsContainer.innerHTML = `<p class="empty-state">No critical transfers currently awaiting guardian approval.</p>`;
+    approvalsContainer.innerHTML = `<p class="empty-msg">No critical payments waiting for approval.</p>`;
     return;
   }
 
   approvalsContainer.innerHTML = criticalPending
     .map(
       (item) => `
-      <div class="escrow-card">
-        <div class="card-header">
+      <div class="escrow-item-card">
+        <div class="section-row">
           <strong>${item.amount.toFixed(2)} MockUSDC</strong>
-          <span class="badge badge-critical">CRITICAL</span>
+          <span class="risk-tag risk-critical">CRITICAL</span>
         </div>
-        <div class="escrow-meta">
-          <span>Recipient: <code>${shortAddr(item.recipient)}</code></span>
-          <span>Guardian: <code>${shortAddr(state.guardianAddress || "Unset")}</code></span>
-        </div>
-        <button type="button" class="btn btn-primary btn-sm" data-approve-escrow="${item.id}">
-          Approve Critical Transfer
+        <p class="small-label">To: ${item.recipientName || shortAddr(item.recipient)}</p>
+        <button type="button" class="btn btn-blue btn-sm" data-approve-escrow="${item.id}">
+          Approve Payment
         </button>
       </div>
     `
@@ -178,17 +215,17 @@ function renderGuardianUI() {
 
 function renderEscrowList() {
   const list = document.getElementById("escrow-list");
-  const countBadge = document.getElementById("escrow-count-badge");
+  const homeBadge = document.getElementById("escrow-home-badge");
   const activeCount = state.escrows.filter((e) => e.status === "Pending").length;
 
-  if (countBadge) {
-    countBadge.textContent = String(activeCount);
-    countBadge.classList.toggle("hidden", activeCount === 0);
+  if (homeBadge) {
+    homeBadge.textContent = String(activeCount);
+    homeBadge.classList.toggle("hidden", activeCount === 0);
   }
 
   if (!list) return;
   if (!state.escrows.length) {
-    list.innerHTML = `<p class="empty-state">No active or recent escrows found. High-risk transfers automatically lock here for 90 seconds.</p>`;
+    list.innerHTML = `<p class="empty-msg">No payments waiting in Escrow right now.</p>`;
     return;
   }
 
@@ -200,29 +237,26 @@ function renderEscrowList() {
       const canRelease = isPending && remaining === 0 && (!esc.requiresGuardian || esc.guardianApproved);
 
       return `
-        <div class="escrow-card">
-          <div class="card-header">
+        <div class="escrow-item-card">
+          <div class="section-row">
             <strong>${esc.amount.toFixed(2)} MockUSDC</strong>
-            <span class="badge ${esc.status === "Cancelled" ? "badge-critical" : esc.status === "Released" ? "badge-low" : "badge-high"}">
+            <span class="risk-tag ${esc.status === "Cancelled" ? "risk-high" : esc.status === "Released" ? "risk-low" : "risk-medium"}">
               ${esc.status}
             </span>
           </div>
-          <div class="escrow-timer" data-unlock="${esc.unlockTimestamp}">
-            ${isPending ? `${remaining}s remaining` : esc.status.toUpperCase()}
+          <div class="countdown-pill">
+            ${isPending ? `${remaining}s left to cancel` : esc.status.toUpperCase()}
           </div>
-          <div class="escrow-meta">
-            <span>To: <code>${shortAddr(esc.recipient)}</code> (${esc.recipientName || "Recipient"})</span>
-            <span>Reason: ${esc.reason || "Elevated AI risk score"}</span>
-            ${esc.requiresGuardian ? `<span>Guardian Approval: <strong>${esc.guardianApproved ? "Approved" : "Required"}</strong></span>` : ""}
-          </div>
+          <p class="small-label">To: <strong>${esc.recipientName || "Recipient"}</strong> (${shortAddr(esc.recipient)})</p>
+          <p class="small-label">${esc.reason || "Safety hold window active"}</p>
           ${
             isPending
-              ? `<div class="escrow-actions">
+              ? `<div class="action-pair">
                   <button type="button" class="btn btn-danger btn-sm" data-cancel-escrow="${esc.id}">
-                    Cancel &amp; Reclaim
+                    Cancel &amp; Get Money Back
                   </button>
-                  <button type="button" class="btn btn-secondary btn-sm" data-release-escrow="${esc.id}" ${canRelease ? "" : "disabled"}>
-                    ${canRelease ? "Release Funds" : "Locked"}
+                  <button type="button" class="btn btn-light btn-sm" data-release-escrow="${esc.id}" ${canRelease ? "" : "disabled"}>
+                    ${canRelease ? "Release Now" : "Locked"}
                   </button>
                 </div>`
               : ""
@@ -235,7 +269,7 @@ function renderEscrowList() {
 
 function renderHistory() {
   const tbody = document.getElementById("history-table-body");
-  const recentList = document.getElementById("dash-recent-list");
+  const recentList = document.getElementById("home-recent-list");
   const filter = document.getElementById("history-filter-risk")?.value || "ALL";
 
   const filtered =
@@ -245,18 +279,17 @@ function renderHistory() {
 
   if (tbody) {
     if (!filtered.length) {
-      tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No matching transactions found.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="empty-msg">No payments recorded yet.</td></tr>`;
     } else {
       tbody.innerHTML = filtered
         .map(
           (tx) => `
           <tr>
-            <td><strong>${tx.recipientName || "Recipient"}</strong><br/><span class="mono-sm">${shortAddr(tx.recipient)}</span></td>
-            <td><strong>${Number(tx.amount).toFixed(2)}</strong> MockUSDC</td>
-            <td><span class="badge badge-${tx.riskLevel.toLowerCase()}">${tx.riskLevel} (${tx.riskScore})</span></td>
+            <td><strong>${tx.recipientName || "Recipient"}</strong><br/><span class="mono-code">${shortAddr(tx.recipient)}</span></td>
+            <td><strong>${Number(tx.amount).toFixed(2)}</strong> USDC</td>
+            <td><span class="risk-tag risk-${tx.riskLevel.toLowerCase()}">${tx.riskLevel} (${tx.riskScore})</span></td>
             <td>${tx.status}</td>
-            <td>${new Date(tx.timestamp).toLocaleTimeString()}</td>
-            <td><a class="btn-link" href="https://sepolia.basescan.org/tx/${tx.hash}" target="_blank" rel="noreferrer">${shortAddr(tx.hash)}</a></td>
+            <td><a class="text-btn" href="https://sepolia.basescan.org/tx/${tx.hash}" target="_blank" rel="noreferrer">${shortAddr(tx.hash)}</a></td>
           </tr>
         `
         )
@@ -267,15 +300,15 @@ function renderHistory() {
   if (recentList) {
     const recent = state.transactions.slice(0, 3);
     if (!recent.length) {
-      recentList.innerHTML = `<p class="empty-state">No transfers yet. Mint synthetic MockUSDC from the faucet and run a test transfer.</p>`;
+      recentList.innerHTML = `<p class="empty-msg">No payments yet. Tap <strong>Add 500 Free Test USDC</strong> above to begin.</p>`;
     } else {
       recentList.innerHTML = recent
         .map(
           (tx) => `
-          <div class="recent-item">
+          <div class="list-row">
             <div>
               <strong>${tx.recipientName || shortAddr(tx.recipient)}</strong>
-              <div class="label-muted">${tx.status} • ${tx.riskLevel} Risk</div>
+              <div class="small-label">${tx.status} • ${tx.riskLevel} Risk</div>
             </div>
             <strong>${Number(tx.amount).toFixed(2)} USDC</strong>
           </div>
@@ -286,11 +319,24 @@ function renderHistory() {
   }
 }
 
-document.addEventListener("DOMContentLoaded", async () => {
+document.addEventListener("DOMContentLoaded", () => {
   if (window.lucide) window.lucide.createIcons();
 
   const apiClient = createApiClient();
   const voice = new VoiceAlertController({ onNotify: showToast });
+
+  // Restore saved user session from login.html if present
+  const savedUserRaw = localStorage.getItem("safepay_user_session");
+  if (savedUserRaw) {
+    try {
+      const session = JSON.parse(savedUserRaw);
+      if (session?.displayName) state.displayName = session.displayName;
+      if (session?.walletAddress) state.walletAddress = session.walletAddress;
+      if (session?.preferredLanguage) voice.setLanguage(session.preferredLanguage);
+    } catch {
+      localStorage.removeItem("safepay_user_session");
+    }
+  }
   voice.syncUI();
 
   const riskController = new RiskAnalysisController({
@@ -298,83 +344,79 @@ document.addEventListener("DOMContentLoaded", async () => {
     voiceController: voice,
     getSenderAddress: () => state.walletAddress,
     getKnownRecipients: () => state.transactions.map((t) => t.recipient),
-    onNotify: showToast,
   });
 
-  // Check backend status
-  const aiStatusEl = document.getElementById("status-ai-engine");
-  try {
-    const res = await fetch("http://127.0.0.1:8000/api/health");
-    if (aiStatusEl) aiStatusEl.textContent = res.ok ? "Online (FastAPI)" : "Local Fallback";
-  } catch {
-    if (aiStatusEl) aiStatusEl.textContent = "Local Fallback";
-  }
-
-  // Navigation listeners
-  document.querySelectorAll(".nav-tab").forEach((btn) =>
-    btn.addEventListener("click", () => switchView(btn.dataset.view))
-  );
+  // View navigation buttons
   document.querySelectorAll("[data-goto]").forEach((btn) =>
     btn.addEventListener("click", () => switchView(btn.dataset.goto))
   );
-  document.getElementById("brand-home")?.addEventListener("click", () => switchView("landing"));
-  document.getElementById("btn-hero-open-app")?.addEventListener("click", () => switchView("dashboard"));
+  document.getElementById("btn-profile-avatar")?.addEventListener("click", () => switchView("profile"));
   document.getElementById("btn-connect-wallet")?.addEventListener("click", connectMetaMask);
-  document.getElementById("btn-hero-connect")?.addEventListener("click", connectMetaMask);
 
-  // Voice controls
-  document.getElementById("voice-lang-select")?.addEventListener("change", (e) => {
-    voice.setLanguage(e.target.value);
+  // People quick-pay grid & search
+  renderPeopleGrid();
+  document.getElementById("search-people-input")?.addEventListener("input", (e) => {
+    renderPeopleGrid(e.target.value);
   });
+  document.getElementById("people-grid")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-pay-address]");
+    if (!btn) return;
+    document.getElementById("input-recipient-name").value = btn.dataset.payName || "";
+    document.getElementById("input-recipient-address").value = btn.dataset.payAddress || "";
+    switchView("send");
+    showToast(`Selected ${btn.dataset.payName}. Enter amount and tap Check Safety.`);
+  });
+
+  // Voice controls (header + profile)
+  const onLangChange = (e) => voice.setLanguage(e.target.value);
+  document.getElementById("voice-lang-select")?.addEventListener("change", onLangChange);
+  document.getElementById("profile-lang-select")?.addEventListener("change", onLangChange);
   document.getElementById("btn-voice-mute")?.addEventListener("click", () => {
     const muted = voice.toggleMute();
-    showToast(muted ? "Voice alerts muted." : "Voice alerts unmuted.");
+    showToast(muted ? "Voice alerts muted." : "Voice alerts turned on.");
   });
-  document.getElementById("btn-voice-test")?.addEventListener("click", () => voice.speakKey("testAlert"));
+  document.getElementById("btn-grid-voice")?.addEventListener("click", () => voice.speakKey("testAlert"));
   document.getElementById("btn-replay-voice")?.addEventListener("click", () => riskController.replayLastVoice());
 
-  // MockUSDC Faucet (synthetic testnet tokens)
-  document.getElementById("btn-faucet")?.addEventListener("click", () => {
+  // Free Testnet MockUSDC Faucet
+  const mintTestUsdc = () => {
     state.balance += 500;
-    const statusBox = document.getElementById("faucet-status");
-    const mockHash = `0x${crypto.randomUUID().replaceAll("-", "")}${crypto.randomUUID().replaceAll("-", "").slice(0, 32)}`;
-    if (statusBox) {
-      statusBox.className = "status-banner success";
-      statusBox.classList.remove("hidden");
-      statusBox.textContent = `Minted 500.00 synthetic MockUSDC (zero real value). Tx: ${shortAddr(mockHash)}`;
-    }
-    updateWalletUI();
-    showToast("+500.00 synthetic MockUSDC added to testnet balance.");
-  });
+    updateAllUI();
+    showToast("+500.00 free synthetic MockUSDC added (testnet only).");
+  };
+  document.getElementById("btn-pill-faucet")?.addEventListener("click", mintTestUsdc);
+  document.getElementById("btn-grid-faucet")?.addEventListener("click", mintTestUsdc);
 
-  // Receive modal & Copy address
+  // Copy Wallet Address & Receive Modal
+  const copyAddress = () => {
+    if (!state.walletAddress) return showToast("Connect your wallet or sign in first.");
+    navigator.clipboard.writeText(state.walletAddress);
+    showToast("Wallet address copied!");
+  };
+  document.getElementById("btn-pill-copy-wallet")?.addEventListener("click", copyAddress);
+  document.getElementById("btn-modal-copy")?.addEventListener("click", copyAddress);
+
   const receiveModal = document.getElementById("receive-modal");
-  document.getElementById("btn-open-receive")?.addEventListener("click", () => receiveModal?.classList.remove("hidden"));
+  const openReceive = () => receiveModal?.classList.remove("hidden");
+  document.getElementById("btn-grid-receive")?.addEventListener("click", openReceive);
+  document.getElementById("btn-profile-receive")?.addEventListener("click", openReceive);
   document.getElementById("btn-close-receive")?.addEventListener("click", () => receiveModal?.classList.add("hidden"));
-  document.getElementById("btn-copy-address")?.addEventListener("click", () => {
-    if (!state.walletAddress) return showToast("Connect wallet first.");
-    navigator.clipboard.writeText(state.walletAddress);
-    showToast("Wallet address copied.");
-  });
-  document.getElementById("btn-modal-copy")?.addEventListener("click", () => {
-    if (!state.walletAddress) return showToast("Connect wallet first.");
-    navigator.clipboard.writeText(state.walletAddress);
-    showToast("Base Sepolia address copied.");
-  });
 
-  // Emergency Kill Switch
-  document.getElementById("btn-toggle-killswitch")?.addEventListener("click", () => {
+  // Emergency Kill Switch toggle
+  const toggleKillSwitch = () => {
     state.frozen = !state.frozen;
     renderKillSwitchUI();
     if (state.frozen) {
       voice.speakKey("killSwitchActive");
-      showToast("Emergency Kill Switch ACTIVATED: Outgoing transfers frozen.");
+      showToast("Emergency Kill Switch ON: All outgoing payments are frozen.");
     } else {
-      showToast("Outgoing transfers unfrozen.");
+      showToast("Payments unfrozen. You can send again.");
     }
-  });
+  };
+  document.getElementById("btn-grid-killswitch")?.addEventListener("click", toggleKillSwitch);
+  document.getElementById("btn-profile-killswitch")?.addEventListener("click", toggleKillSwitch);
 
-  // Analyze Risk Form
+  // Safety & Risk Check Form
   document.getElementById("send-payment-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
@@ -389,31 +431,30 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  // Continue Payment -> Direct or SafeEscrow
+  // Execute Payment -> Direct or 90s Escrow
   document.getElementById("btn-continue-payment")?.addEventListener("click", () => {
     if (state.frozen) {
       voice.speakKey("killSwitchActive");
-      return showToast("Blocked: Emergency Kill Switch is active. Unfreeze transfers first.");
+      return showToast("Blocked: Emergency Kill Switch is ON. Unfreeze payments first.");
     }
     const analysis = riskController.latestAnalysis;
     const payload = riskController.latestPayload;
-    if (!analysis || !payload) return showToast("Run Analyze Risk first.");
+    if (!analysis || !payload) return showToast("Tap 'Check Safety Before Paying' first.");
 
     if (payload.amount > state.balance) {
-      return showToast("Insufficient MockUSDC balance. Use 'Mint Testnet USDC' on the Dashboard.");
+      return showToast("Not enough MockUSDC. Tap 'Add 500 Free Test USDC' on the Home screen.");
     }
 
     state.balance -= payload.amount;
     const txHash = `0x${crypto.randomUUID().replaceAll("-", "")}${crypto.randomUUID().replaceAll("-", "").slice(0, 32)}`;
 
     if (analysis.requires_escrow) {
-      const escrowId = `esc_${Date.now()}`;
       state.escrows.unshift({
-        id: escrowId,
+        id: `esc_${Date.now()}`,
         recipient: payload.recipient_address,
         recipientName: payload.recipient_name,
         amount: payload.amount,
-        reason: (analysis.reasons && analysis.reasons[0]) || "Elevated risk score",
+        reason: (analysis.reasons && analysis.reasons[0]) || "Safety hold window",
         unlockTimestamp: Math.floor(Date.now() / 1000) + 90,
         requiresGuardian: Boolean(analysis.requires_guardian),
         guardianApproved: false,
@@ -425,15 +466,15 @@ document.addEventListener("DOMContentLoaded", async () => {
         amount: payload.amount,
         riskLevel: analysis.risk_level,
         riskScore: analysis.risk_score,
-        status: "Escrowed (90s)",
+        status: "In 90s Escrow",
         timestamp: Date.now(),
         hash: txHash,
       });
       persistLocalState();
-      updateWalletUI();
+      updateAllUI();
       voice.speakKey("escrowLocked");
       switchView("escrow");
-      showToast("Funds locked in SafeEscrow for 90 seconds.");
+      showToast("Held safely in Escrow for 90 seconds. Tap Cancel anytime to reclaim.");
     } else {
       state.transactions.unshift({
         recipient: payload.recipient_address,
@@ -441,18 +482,18 @@ document.addEventListener("DOMContentLoaded", async () => {
         amount: payload.amount,
         riskLevel: analysis.risk_level,
         riskScore: analysis.risk_score,
-        status: "Settled",
+        status: "Paid",
         timestamp: Date.now(),
         hash: txHash,
       });
       persistLocalState();
-      updateWalletUI();
+      updateAllUI();
       switchView("history");
-      showToast("Low-risk payment settled on Base Sepolia.");
+      showToast("Payment sent safely!");
     }
   });
 
-  // Escrow Cancel / Release & Guardian Approve delegation
+  // Escrow Cancel / Release & Guardian Approval clicks
   document.body.addEventListener("click", (e) => {
     const cancelId = e.target.closest("[data-cancel-escrow]")?.dataset.cancelEscrow;
     if (cancelId) {
@@ -460,11 +501,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (esc && esc.status === "Pending") {
         esc.status = "Cancelled";
         state.balance += esc.amount;
-        const tx = state.transactions.find((t) => t.recipient === esc.recipient && t.status.startsWith("Escrowed"));
-        if (tx) tx.status = "Cancelled & Reclaimed";
+        const tx = state.transactions.find((t) => t.recipient === esc.recipient && t.status === "In 90s Escrow");
+        if (tx) tx.status = "Cancelled & Refunded";
         persistLocalState();
-        updateWalletUI();
-        showToast(`Escrow cancelled! ${esc.amount.toFixed(2)} MockUSDC reclaimed.`);
+        updateAllUI();
+        showToast(`Cancelled! ${esc.amount.toFixed(2)} MockUSDC returned to your balance.`);
       }
     }
 
@@ -473,11 +514,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       const esc = state.escrows.find((item) => item.id === releaseId);
       if (esc && esc.status === "Pending") {
         esc.status = "Released";
-        const tx = state.transactions.find((t) => t.recipient === esc.recipient && t.status.startsWith("Escrowed"));
-        if (tx) tx.status = "Released";
+        const tx = state.transactions.find((t) => t.recipient === esc.recipient && t.status === "In 90s Escrow");
+        if (tx) tx.status = "Paid";
         persistLocalState();
-        updateWalletUI();
-        showToast("Escrow funds released to recipient.");
+        updateAllUI();
+        showToast("Payment released to recipient.");
       }
     }
 
@@ -487,30 +528,27 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (esc) {
         esc.guardianApproved = true;
         persistLocalState();
-        updateWalletUI();
-        showToast("Trusted Guardian approval recorded.");
+        updateAllUI();
+        showToast("Trusted Guardian approved this payment.");
       }
     }
   });
 
-  // Trusted Guardian setup
+  // Trusted Guardian form
   document.getElementById("guardian-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const addr = document.getElementById("input-guardian-address").value.trim();
     if (!isValidEthereumAddress(addr)) {
-      return showToast("Enter a valid 0x guardian wallet address.");
+      return showToast("Please enter a valid 0x guardian wallet address.");
     }
     state.guardianAddress = addr;
     persistLocalState();
     renderGuardianUI();
-    showToast("Trusted Guardian saved.");
+    showToast("Trusted Guardian saved!");
   });
 
   document.getElementById("history-filter-risk")?.addEventListener("change", renderHistory);
 
-  // 1-second timer tick for Escrow countdowns
   setInterval(renderEscrowList, 1000);
-
-  renderKillSwitchUI();
-  updateWalletUI();
+  updateAllUI();
 });

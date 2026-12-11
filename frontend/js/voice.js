@@ -1,32 +1,32 @@
 /**
  * Multilingual Web Speech API controller for SafePay Onchain.
- * Supports English (en), Hindi (hi), and Tamil (ta) with graceful fallback.
+ * Speaks clear warnings aloud in English, Hindi, and Tamil.
  */
 
 const VOICE_MESSAGES = {
   en: {
-    firstTimeRecipient: "Warning: This is a first-time recipient. Please verify the wallet address carefully.",
-    highRisk: "High-risk transaction detected. Your payment will be placed in smart-contract escrow.",
-    criticalRisk: "Critical risk detected. Trusted Guardian approval is required before funds can be released.",
-    escrowLocked: "Your payment is temporarily locked in SafeEscrow for 90 seconds. You can cancel and reclaim anytime before expiry.",
-    killSwitchActive: "Emergency payment freeze is active. Outgoing transfers are blocked onchain.",
-    testAlert: "SafePay Onchain voice warnings are active in English.",
+    firstTimeRecipient: "Warning: You are paying this person for the first time. Please check their name and wallet address carefully.",
+    highRisk: "High risk warning: This payment will wait in Escrow for 90 seconds so you can cancel if anything looks wrong.",
+    criticalRisk: "Critical risk warning: Trusted Guardian approval from your family member is required before this money can be sent.",
+    escrowLocked: "Your payment is safely held in Escrow for 90 seconds. Tap Cancel and Get Money Back anytime before the timer ends.",
+    killSwitchActive: "Emergency payment freeze is turned on. All outgoing payments are blocked.",
+    testAlert: "SafePay voice help is active in English. We will warn you before any risky payment.",
   },
   hi: {
-    firstTimeRecipient: "चेतावनी: यह पहली बार प्राप्तकर्ता है। कृपया वॉलेट पते की ध्यान से जांच करें।",
-    highRisk: "उच्च जोखिम वाला लेनदेन पाया गया है। आपका भुगतान स्मार्ट-कॉन्ट्रैक्ट एस्क्रो में सुरक्षित रखा जाएगा।",
-    criticalRisk: "गंभीर जोखिम पाया गया है। धनराशि जारी करने से पहले ट्रस्टेड गार्जियन की स्वीकृति आवश्यक है।",
-    escrowLocked: "आपका भुगतान 90 सेकंड के लिए एस्क्रो में लॉक है। समय समाप्त होने से पहले आप इसे रद्द कर सकते हैं।",
-    killSwitchActive: "आपातकालीन भुगतान फ्रीज सक्रिय है। सभी आउटगोइंग ट्रांसफर रोक दिए गए हैं।",
-    testAlert: "सेफपे ऑनचेन हिंदी वॉयस चेतावनी सक्रिय है।",
+    firstTimeRecipient: "चेतावनी: आप इस व्यक्ति को पहली बार पैसे भेज रहे हैं। कृपया नाम और वॉलेट पता ध्यान से जांचें।",
+    highRisk: "उच्च जोखिम चेतावनी: आपका भुगतान 90 सेकंड के लिए एस्क्रो सुरक्षा में रहेगा, आप इसे कभी भी रद्द कर सकते हैं।",
+    criticalRisk: "गंभीर जोखिम चेतावनी: इस भुगतान के लिए आपके परिवार के ट्रस्टेड गार्जियन की स्वीकृति आवश्यक है।",
+    escrowLocked: "आपका भुगतान 90 सेकंड के लिए सुरक्षित रखा गया है। समय समाप्त होने से पहले आप पैसे वापस ले सकते हैं।",
+    killSwitchActive: "आपातकालीन भुगतान फ्रीज चालू है। सभी आउटगोइंग भुगतान रोक दिए गए हैं।",
+    testAlert: "सेफपे हिंदी वॉयस सहायता सक्रिय है। जोखिम भरे भुगतान से पहले हम आपको चेतावनी देंगे।",
   },
   ta: {
-    firstTimeRecipient: "எச்சரிக்கை: இது முதல் முறை பெறுநர். வாலட் முகவரியை கவனமாக சரிபார்க்கவும்.",
-    highRisk: "அதிக ஆபத்துள்ள பரிவர்த்தனை கண்டறியப்பட்டது. உங்கள் பணம் எஸ்க்ரோ பாதுகாப்பில் வைக்கப்படும்.",
-    criticalRisk: "மிக அதிக ஆபத்து கண்டறியப்பட்டது. நம்பகமான பாதுகாவலர் ஒப்புதல் தேவை.",
-    escrowLocked: "உங்கள் கட்டணம் 90 வினாடிகளுக்கு எஸ்க்ரோவில் பூட்டப்பட்டுள்ளது. நேரம் முடிவதற்குள் ரத்து செய்யலாம்.",
-    killSwitchActive: "அவசர கட்டண முடக்கம் செயலில் உள்ளது. வெளிச்செல்லும் பரிமாற்றங்கள் நிறுத்தப்பட்டுள்ளன.",
-    testAlert: "சேஃப்பே ஆன்செயின் தமிழ் குரல் எச்சரிக்கை செயலில் உள்ளது.",
+    firstTimeRecipient: "எச்சரிக்கை: இந்த நபருக்கு நீங்கள் முதல் முறையாக பணம் அனுப்புகிறீர்கள். பெயர் மற்றும் வாலட் முகவரியை சரிபார்க்கவும்.",
+    highRisk: "அதிக ஆபத்து எச்சரிக்கை: உங்கள் பணம் 90 வினாடிகள் எஸ்க்ரோ பாதுகாப்பில் இருக்கும். தேவைப்பட்டால் ரத்து செய்யலாம்.",
+    criticalRisk: "மிக அதிக ஆபத்து எச்சரிக்கை: இந்த பரிவர்த்தனைக்கு நம்பகமான பாதுகாவலர் ஒப்புதல் தேவை.",
+    escrowLocked: "உங்கள் கட்டணம் 90 வினாடிகளுக்கு பாதுகாப்பாக வைக்கப்பட்டுள்ளது. நேரம் முடிவதற்குள் பணத்தை திரும்பப் பெறலாம்.",
+    killSwitchActive: "அவசர கட்டண முடக்கம் செயலில் உள்ளது. அனைத்து பரிமாற்றங்களும் நிறுத்தப்பட்டுள்ளன.",
+    testAlert: "சேஃப்பே தமிழ் குரல் உதவி செயலில் உள்ளது. ஆபத்தான பரிவர்த்தனைக்கு முன் நாங்கள் எச்சரிப்போம்.",
   },
 };
 
@@ -34,12 +34,6 @@ const LANG_LOCALES = {
   en: ["en-IN", "en-US", "en-GB", "en"],
   hi: ["hi-IN", "hi"],
   ta: ["ta-IN", "ta"],
-};
-
-const LANG_DISPLAY_NAMES = {
-  en: "English",
-  hi: "हिन्दी (Hindi)",
-  ta: "தமிழ் (Tamil)",
 };
 
 export class VoiceAlertController {
@@ -77,14 +71,10 @@ export class VoiceAlertController {
     return this.muted;
   }
 
-  getLanguageLabel() {
-    return LANG_DISPLAY_NAMES[this.lang] || "English";
-  }
-
   findBestVoice(lang) {
     if (!this.voices.length) this.loadVoices();
-    const preferredLocales = LANG_LOCALES[lang] || ["en-US"];
-    for (const locale of preferredLocales) {
+    const locales = LANG_LOCALES[lang] || ["en-US"];
+    for (const locale of locales) {
       const exact = this.voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase());
       if (exact) return exact;
       const prefix = this.voices.find((v) =>
@@ -95,68 +85,54 @@ export class VoiceAlertController {
     return null;
   }
 
-  speakKey(messageKey) {
+  speakKey(key) {
     const bundle = VOICE_MESSAGES[this.lang] || VOICE_MESSAGES.en;
-    const text = bundle[messageKey] || VOICE_MESSAGES.en[messageKey] || messageKey;
+    const text = bundle[key] || VOICE_MESSAGES.en[key] || key;
     return this.speakText(text);
   }
 
   speakText(text) {
     if (!text) return false;
-
     if (this.muted) {
-      this.onNotify(`Voice muted — Alert: ${text}`, "info");
+      this.onNotify(`Voice muted — ${text}`);
       return false;
     }
-
     if (!("speechSynthesis" in window)) {
-      this.onNotify(`Voice unavailable — ${text}`, "warning");
+      this.onNotify(text);
       return false;
     }
 
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      const matchedVoice = this.findBestVoice(this.lang);
-
-      if (matchedVoice) {
-        utterance.voice = matchedVoice;
-        utterance.lang = matchedVoice.lang;
+      const voice = this.findBestVoice(this.lang);
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
       } else {
         utterance.lang = (LANG_LOCALES[this.lang] || ["en-US"])[0];
-        this.onNotify(`${this.getLanguageLabel()} voice pack not installed; displaying alert: ${text}`, "info");
+        this.onNotify(text);
       }
-
-      utterance.rate = 0.96;
-      utterance.pitch = 1.0;
+      utterance.rate = 0.92; // Slightly slower, clearer pace for elders
       window.speechSynthesis.speak(utterance);
       return true;
     } catch {
-      this.onNotify(`Alert: ${text}`, "warning");
+      this.onNotify(text);
       return false;
     }
   }
 
   syncUI() {
-    const langSelect = document.getElementById("voice-lang-select");
+    const headerSelect = document.getElementById("voice-lang-select");
+    const profileSelect = document.getElementById("profile-lang-select");
     const muteBtn = document.getElementById("btn-voice-mute");
-    const statusIcon = document.getElementById("voice-status-icon");
-    const dashLang = document.getElementById("dash-voice-lang");
 
-    if (langSelect) langSelect.value = this.lang;
-    if (dashLang) dashLang.textContent = this.getLanguageLabel();
-
+    if (headerSelect) headerSelect.value = this.lang;
+    if (profileSelect) profileSelect.value = this.lang;
     if (muteBtn) {
       muteBtn.title = this.muted ? "Unmute Voice Alerts" : "Mute Voice Alerts";
       muteBtn.innerHTML = `<i data-lucide="${this.muted ? "bell-off" : "bell-ring"}"></i>`;
     }
-
-    if (statusIcon) {
-      statusIcon.setAttribute("data-lucide", this.muted ? "volume-x" : "volume-2");
-    }
-
-    if (window.lucide) {
-      window.lucide.createIcons();
-    }
+    if (window.lucide) window.lucide.createIcons();
   }
 }

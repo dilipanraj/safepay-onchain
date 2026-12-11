@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — SafePay Onchain</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+  <div class="testnet-strip">
+    <i data-lucide="flask-conical"></i>
+    <span><strong>Base Sepolia Testnet Only (Chain ID 84532):</strong> Uses synthetic MockUSDC with zero real value. Never share seed phrases.</span>
+  </div>
+
+  <header class="gpay-topbar">
+    <div class="container topbar-row">
+      <a href="./index.html" class="brand-link">
+        <div class="brand-logo"><i data-lucide="shield-check"></i></div>
+        <div>
+          <div class="brand-name">SafePay <span>Onchain</span></div>
+          <div class="brand-tag">Simple &amp; Safe Digital Payments</div>
+        </div>
+      </a>
+      <a href="./index.html" class="btn btn-light btn-sm">
+        <i data-lucide="arrow-left"></i>
+        <span>Back</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="container page-wrap">
+    <div class="login-box">
+      <div class="gpay-card">
+        <div class="login-illustration">
+          <div class="big-shield-circle">
+            <i data-lucide="shield-check"></i>
+          </div>
+          <h1>Welcome to SafePay</h1>
+          <p class="subtext">Sign in safely with your wallet—no passwords or PINs to remember.</p>
+        </div>
+
+        <div class="saved-account-card hidden" id="saved-session-box">
+          <div>
+            <span class="small-label">Saved Account</span>
+            <strong id="saved-session-label" class="saved-name">—</strong>
+          </div>
+          <div class="row-gap">
+            <button type="button" class="btn btn-blue btn-sm" id="btn-continue-session">Open App</button>
+            <button type="button" class="btn btn-light btn-sm" id="btn-clear-session">Change</button>
+          </div>
+        </div>
+
+        <form id="login-profile-form" class="stack-lg">
+          <div class="field">
+            <label for="input-login-name">Your Name (Shown to Family &amp; Contacts)</label>
+            <input type="text" id="input-login-name" placeholder="e.g., Taniya" maxlength="40" required />
+          </div>
+
+          <div class="field">
+            <label for="select-login-lang">Voice Warning Language (Speaks Warnings Aloud)</label>
+            <select id="select-login-lang">
+              <option value="en">English</option>
+              <option value="hi">हिन्दी (Hindi)</option>
+              <option value="ta">தமிழ் (Tamil)</option>
+            </select>
+          </div>
+
+          <button type="button" class="btn btn-blue btn-lg btn-block" id="btn-metamask-login">
+            <i data-lucide="wallet"></i>
+            <span>Connect MetaMask &amp; Sign In</span>
+          </button>
+
+          <div class="divider-line"><span>or preview without a wallet</span></div>
+
+          <button type="submit" class="btn btn-outline-blue btn-lg btn-block" id="btn-demo-login">
+            <i data-lucide="play-circle"></i>
+            <span>Continue in Testnet Demo Mode</span>
+          </button>
+        </form>
+
+        <div class="alert-box hidden" id="login-status-banner"></div>
+
+        <div class="safety-tip">
+          <i data-lucide="info"></i>
+          <span>Signing in costs <strong>0 ETH</strong>. SafePay will never ask for your 12-word recovery phrase.</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="toast-stack" id="toast-container"></div>
+  <script type="module" src="./js/login.js"></script>
+</body>
+</html>

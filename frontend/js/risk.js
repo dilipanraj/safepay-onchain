@@ -1,12 +1,12 @@
 /**
- * Pre-transaction AI & deterministic risk analysis controller for SafePay Onchain.
+ * Pre-transaction safety & AI risk analysis controller for SafePay Onchain.
  */
 
 const RISK_STYLES = {
-  LOW: { pillClass: "risk-low", barColor: "var(--risk-low)" },
-  MEDIUM: { pillClass: "risk-medium", barColor: "var(--risk-medium)" },
-  HIGH: { pillClass: "risk-high", barColor: "var(--risk-high)" },
-  CRITICAL: { pillClass: "risk-critical", barColor: "var(--risk-critical)" },
+  LOW: { tagClass: "risk-low", barColor: "var(--safe-green)" },
+  MEDIUM: { tagClass: "risk-medium", barColor: "var(--warn-amber)" },
+  HIGH: { tagClass: "risk-high", barColor: "var(--danger-red)" },
+  CRITICAL: { tagClass: "risk-critical", barColor: "var(--danger-red)" },
 };
 
 export function isValidEthereumAddress(address) {
@@ -31,35 +31,35 @@ function evaluateLocalFallbackRisk({ senderAddress, recipientAddress, amount, re
 
   if (isZeroAddress) {
     score = 98;
-    reasons.push("Recipient matches the burn/zero address (0x000...000).");
-    warnings.push("Sending tokens to the zero address results in permanent loss.");
+    reasons.push("This is a burn/zero wallet address (0x000...000).");
+    warnings.push("Money sent to this address cannot be recovered by anyone.");
   }
 
   if (isSelfTransfer) {
     score += 20;
-    reasons.push("Sender and recipient wallet addresses are identical.");
+    reasons.push("You entered your own wallet address as the recipient.");
   }
 
   if (isFirstTime) {
     score += 30;
-    reasons.push("First-time recipient with no prior transfer history from this wallet.");
-    warnings.push("Verify every character of the recipient address before confirming.");
+    reasons.push("You have never paid this wallet address before.");
+    warnings.push("First-time recipient: confirm the person's name and address before paying.");
   } else {
-    reasons.push("Recipient appears in your previous SafePay transfer history.");
+    reasons.push("Trusted contact: you have safely paid this wallet before.");
   }
 
   if (numericAmount >= 1000) {
     score += 45;
-    reasons.push(`Large transfer amount (${numericAmount} MockUSDC) exceeds standard threshold.`);
-    warnings.push("Critical amount detected — Trusted Guardian approval recommended.");
+    reasons.push(`Very large amount (${numericAmount} MockUSDC) requires extra protection.`);
+    warnings.push("Trusted Guardian approval from a family member is required.");
   } else if (numericAmount >= 250) {
     score += 28;
-    reasons.push(`Elevated transfer amount (${numericAmount} MockUSDC) flagged for escrow protection.`);
+    reasons.push(`Higher-than-usual amount (${numericAmount} MockUSDC) will use the 90-second Escrow hold.`);
   }
 
   if (!recipientName || recipientName.trim().length < 2) {
     score += 10;
-    reasons.push("Recipient display name is missing or too short for label verification.");
+    reasons.push("Recipient name is very short.");
   }
 
   score = Math.min(100, Math.max(0, score));
@@ -84,8 +84,6 @@ function evaluateLocalFallbackRisk({ senderAddress, recipientAddress, amount, re
     requires_escrow = true;
   }
 
-  reasons.push("Evaluated using local deterministic fallback rules.");
-
   return {
     risk_score: score,
     risk_level,
@@ -101,12 +99,11 @@ function evaluateLocalFallbackRisk({ senderAddress, recipientAddress, amount, re
 }
 
 export class RiskAnalysisController {
-  constructor({ apiClient, voiceController, getSenderAddress, getKnownRecipients, onNotify }) {
+  constructor({ apiClient, voiceController, getSenderAddress, getKnownRecipients }) {
     this.apiClient = apiClient;
     this.voice = voiceController;
     this.getSenderAddress = getSenderAddress;
     this.getKnownRecipients = getKnownRecipients || (() => []);
-    this.onNotify = typeof onNotify === "function" ? onNotify : () => {};
     this.latestAnalysis = null;
     this.latestPayload = null;
   }
@@ -114,12 +111,12 @@ export class RiskAnalysisController {
   async analyzePayment({ recipientAddress, recipientName, amount, note }) {
     const cleanRecipient = recipientAddress.trim();
     if (!isValidEthereumAddress(cleanRecipient)) {
-      throw new Error("Invalid Ethereum wallet address. Enter a valid 42-character 0x address.");
+      throw new Error("Please enter a valid 42-character wallet address starting with 0x.");
     }
 
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      throw new Error("Enter a valid MockUSDC amount greater than 0.");
+      throw new Error("Please enter an amount greater than 0.");
     }
 
     const senderAddress = this.getSenderAddress() || "0x0000000000000000000000000000000000000001";
@@ -200,7 +197,7 @@ export class RiskAnalysisController {
     const score = Math.min(100, Math.max(0, Number(analysis.risk_score) || 0));
 
     if (badge) {
-      badge.className = `risk-pill ${style.pillClass}`;
+      badge.className = `risk-tag ${style.tagClass}`;
       badge.textContent = `${level} RISK`;
     }
 
@@ -211,38 +208,33 @@ export class RiskAnalysisController {
     }
 
     if (actionEl) actionEl.textContent = analysis.recommended_action || "PROCEED";
-    if (firstTimeEl) firstTimeEl.textContent = analysis.is_first_time ? "First-Time" : "Known";
-    if (amountEl) amountEl.textContent = analysis.unusual_amount ? "Unusual / High" : "Normal";
-    if (addressEl) addressEl.textContent = analysis.address_valid ? "Valid 0x" : "Invalid";
+    if (firstTimeEl) firstTimeEl.textContent = analysis.is_first_time ? "New Person" : "Known";
+    if (amountEl) amountEl.textContent = analysis.unusual_amount ? "Large Amount" : "Normal";
+    if (addressEl) addressEl.textContent = analysis.address_valid ? "Valid" : "Invalid";
 
     if (reasonsList) {
-      reasonsList.innerHTML = (analysis.reasons || [])
-        .map((r) => `<li>${this.escapeHtml(r)}</li>`)
-        .join("");
+      reasonsList.innerHTML = (analysis.reasons || []).map((r) => `<li>${this.escapeHtml(r)}</li>`).join("");
     }
-
     if (warningsList) {
-      warningsList.innerHTML = (analysis.warnings || [])
-        .map((w) => `<li>${this.escapeHtml(w)}</li>`)
-        .join("");
+      warningsList.innerHTML = (analysis.warnings || []).map((w) => `<li>${this.escapeHtml(w)}</li>`).join("");
     }
 
     if (analysis.recommended_action === "BLOCK") {
-      if (routeText) routeText.textContent = "This transfer is flagged as unsafe and blocked from submission.";
+      if (routeText) routeText.textContent = "Blocked for your safety: this wallet address cannot receive funds.";
       if (continueBtn) continueBtn.disabled = true;
-      if (continueLabel) continueLabel.textContent = "Transfer Blocked";
+      if (continueLabel) continueLabel.textContent = "Payment Blocked";
     } else if (analysis.requires_guardian) {
-      if (routeText) routeText.textContent = "Critical risk: Funds will lock in SafeEscrow (90s) AND require Trusted Guardian approval onchain.";
+      if (routeText) routeText.textContent = "Critical safety hold: Money locks in Escrow (90s) AND needs your Trusted Guardian's approval.";
       if (continueBtn) continueBtn.disabled = false;
-      if (continueLabel) continueLabel.textContent = "Lock in Escrow (Guardian Required)";
+      if (continueLabel) continueLabel.textContent = "Hold in Escrow (Guardian Needed)";
     } else if (analysis.requires_escrow) {
-      if (routeText) routeText.textContent = "Elevated risk: Payment will route into SafeEscrow.sol with a 90-second cancellation window.";
+      if (routeText) routeText.textContent = "Safety protection active: Payment goes into 90-second Escrow so you can cancel if needed.";
       if (continueBtn) continueBtn.disabled = false;
-      if (continueLabel) continueLabel.textContent = "Lock in SafeEscrow (90s Window)";
+      if (continueLabel) continueLabel.textContent = "Pay with 90s Escrow Safety";
     } else {
-      if (routeText) routeText.textContent = "Low risk: Transfer can settle directly on Base Sepolia.";
+      if (routeText) routeText.textContent = "Safe transfer: Known contact and normal amount—ready to send right away.";
       if (continueBtn) continueBtn.disabled = false;
-      if (continueLabel) continueLabel.textContent = "Send Direct Payment";
+      if (continueLabel) continueLabel.textContent = "Send Payment Now";
     }
   }
 
