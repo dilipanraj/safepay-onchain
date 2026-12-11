@@ -1,0 +1,43 @@
+@media (max-width: 1024px) {
+  .steps-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .dashboard-grid,
+  .dashboard-secondary,
+  .send-layout,
+  .guardian-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .topbar-inner {
+    flex-direction: column;
+    align-items: stretch;
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .topbar-controls {
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .hero-card {
+    padding: 26px 20px;
+  }
+
+  .steps-grid,
+  .form-row,
+  .quick-actions,
+  .risk-flags-grid,
+  .escrow-actions,
+  .risk-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .card {
+    padding: 18px;
+  }
+}
