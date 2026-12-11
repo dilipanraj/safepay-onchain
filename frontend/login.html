@@ -13,7 +13,7 @@
 <body>
   <div class="testnet-strip">
     <i data-lucide="flask-conical"></i>
-    <span><strong>Base Sepolia Testnet Only (Chain ID 84532):</strong> Uses synthetic MockUSDC with zero real value. Never share seed phrases.</span>
+    <span><strong>Base Sepolia Testnet Only (Chain ID 84532):</strong> Synthetic MockUSDC with zero real value. Never share seed phrases or bank PINs.</span>
   </div>
 
   <header class="gpay-topbar">
@@ -22,7 +22,7 @@
         <div class="brand-logo"><i data-lucide="shield-check"></i></div>
         <div>
           <div class="brand-name">SafePay <span>Onchain</span></div>
-          <div class="brand-tag">Simple &amp; Safe Digital Payments</div>
+          <div class="brand-tag">Simple &amp; Safe UPI-Style Web3 Payments</div>
         </div>
       </a>
       <a href="./index.html" class="btn btn-light btn-sm">
@@ -36,11 +36,9 @@
     <div class="login-box">
       <div class="gpay-card">
         <div class="login-illustration">
-          <div class="big-shield-circle">
-            <i data-lucide="shield-check"></i>
-          </div>
+          <div class="big-shield-circle"><i data-lucide="shield-check"></i></div>
           <h1>Welcome to SafePay</h1>
-          <p class="subtext">Sign in safely with your wallet—no passwords or PINs to remember.</p>
+          <p class="subtext">Sign in safely with your wallet—no passwords to remember.</p>
         </div>
 
         <div class="saved-account-card hidden" id="saved-session-box">
@@ -56,8 +54,13 @@
 
         <form id="login-profile-form" class="stack-lg">
           <div class="field">
-            <label for="input-login-name">Your Name (Shown to Family &amp; Contacts)</label>
+            <label for="input-login-name">Your Full Name</label>
             <input type="text" id="input-login-name" placeholder="e.g., Taniya" maxlength="40" required />
+          </div>
+
+          <div class="field">
+            <label for="input-login-phone">Your Mobile Number (Optional)</label>
+            <input type="tel" id="input-login-phone" placeholder="e.g., 9876543210" maxlength="15" />
           </div>
 
           <div class="field">
@@ -86,7 +89,7 @@
 
         <div class="safety-tip">
           <i data-lucide="info"></i>
-          <span>Signing in costs <strong>0 ETH</strong>. SafePay will never ask for your 12-word recovery phrase.</span>
+          <span>Signing in costs <strong>0 ETH</strong>. SafePay will never ask for real bank passwords or 12-word recovery phrases.</span>
         </div>
       </div>
     </div>

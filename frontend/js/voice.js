@@ -113,7 +113,7 @@ export class VoiceAlertController {
         utterance.lang = (LANG_LOCALES[this.lang] || ["en-US"])[0];
         this.onNotify(text);
       }
-      utterance.rate = 0.92; // Slightly slower, clearer pace for elders
+      utterance.rate = 0.92;
       window.speechSynthesis.speak(utterance);
       return true;
     } catch {

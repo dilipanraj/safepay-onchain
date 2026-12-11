@@ -49,10 +49,12 @@ function saveSessionAndRedirect(sessionData) {
 
 async function handleMetaMaskLogin() {
   const nameInput = document.getElementById("input-login-name");
+  const phoneInput = document.getElementById("input-login-phone");
   const langSelect = document.getElementById("select-login-lang");
   const loginBtn = document.getElementById("btn-metamask-login");
 
   const displayName = (nameInput?.value || "").trim() || "SafePay User";
+  const phoneNumber = (phoneInput?.value || "").trim() || "+91 98765 43210";
   const preferredLanguage = langSelect?.value || "en";
 
   if (!window.ethereum) {
@@ -109,6 +111,7 @@ async function handleMetaMaskLogin() {
     saveSessionAndRedirect({
       walletAddress,
       displayName,
+      phoneNumber,
       preferredLanguage,
       signature,
       mode: "wallet",
@@ -132,43 +135,4 @@ document.addEventListener("DOMContentLoaded", () => {
       const label = document.getElementById("saved-session-label");
       if (box && label && existing?.displayName) {
         label.textContent = `${existing.displayName} (${shortAddr(existing.walletAddress)})`;
-        box.classList.remove("hidden");
-      }
-    } catch {
-      localStorage.removeItem(SESSION_KEY);
-    }
-  }
-
-  document.getElementById("btn-continue-session")?.addEventListener("click", () => {
-    window.location.href = "./index.html";
-  });
-
-  document.getElementById("btn-clear-session")?.addEventListener("click", () => {
-    localStorage.removeItem(SESSION_KEY);
-    document.getElementById("saved-session-box")?.classList.add("hidden");
-    setBanner("Account cleared. Enter your name and sign in below.");
-  });
-
-  document.getElementById("btn-metamask-login")?.addEventListener("click", handleMetaMaskLogin);
-
-  document.getElementById("login-profile-form")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const displayName = document.getElementById("input-login-name").value.trim();
-    const preferredLanguage = document.getElementById("select-login-lang").value;
-    if (!displayName) {
-      setBanner("Please enter your name first.", "error");
-      return;
-    }
-
-    const demoWallet = "0xDemo0000000000000000000000000000000084532";
-    await syncUserWithBackend({ walletAddress: demoWallet, displayName, preferredLanguage });
-
-    saveSessionAndRedirect({
-      walletAddress: demoWallet,
-      displayName,
-      preferredLanguage,
-      mode: "demo",
-      loggedInAt: Date.now(),
-    });
-  });
-});
+        box.class
