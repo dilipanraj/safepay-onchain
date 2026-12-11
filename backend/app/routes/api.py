@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -8,7 +8,7 @@ from app.limiter import limiter
 from app.models import Guardian, RiskAnalysis, Transaction, User, UserSettings
 from app.schemas.api import (
     GuardianApproval, GuardianCreate, GuardianOut, RiskRequest, RiskResponse,
-    SettingsUpdate, TransactionCreate, TransactionOut, UserCreate, UserOut, validate_wallet,
+    SettingsUpdate, TransactionCreate, TransactionOut, TransactionStatusUpdate, UserCreate, UserOut, validate_wallet,
 )
 from app.services.gemini_service import analyze_risk
 
@@ -46,6 +46,8 @@ def create_user(body: UserCreate, request: Request, db: Session = Depends(get_db
     if existing:
         if body.display_name is not None:
             existing.display_name = body.display_name
+        if body.phone_number is not None:
+            existing.phone_number = body.phone_number
         existing.preferred_language = body.preferred_language
         db.commit()
         db.refresh(existing)
@@ -55,6 +57,21 @@ def create_user(body: UserCreate, request: Request, db: Session = Depends(get_db
     db.commit()
     db.refresh(user)
     return user
+
+
+@router.get("/users/lookup")
+@limiter.limit("60/minute")
+def lookup_user(query: str = Query(min_length=2, max_length=80), request: Request = None,
+                db: Session = Depends(get_db)) -> list[UserOut]:
+    """Look up registered SafePay users by display name, phone, or wallet address."""
+    term = query.strip()
+    if not term:
+        return []
+    pattern = f"%{term}%"
+    matches = db.scalars(select(User).where(or_(
+        User.display_name.ilike(pattern), User.phone_number.ilike(pattern), User.wallet_address.ilike(pattern)
+    )).limit(20))
+    return list(matches)
 
 
 @router.get("/users/{wallet_address}", response_model=UserOut)
@@ -80,6 +97,17 @@ def update_settings(wallet_address: str, body: SettingsUpdate, request: Request,
             setattr(settings, key, value)
     db.commit()
     db.refresh(settings)
+    return {"wallet_address": settings.wallet_address, "preferred_language": settings.preferred_language,
+            "voice_alerts_enabled": settings.voice_alerts_enabled, "updated_at": settings.updated_at}
+
+
+@router.get("/users/{wallet_address}/settings")
+@limiter.limit("60/minute")
+def get_user_settings(wallet_address: str, request: Request, db: Session = Depends(get_db)) -> dict:
+    wallet = normalize_wallet_path(wallet_address)
+    settings = db.scalar(select(UserSettings).where(UserSettings.wallet_address == wallet))
+    if not settings:
+        return {"wallet_address": wallet, "preferred_language": "en", "voice_alerts_enabled": True, "updated_at": None}
     return {"wallet_address": settings.wallet_address, "preferred_language": settings.preferred_language,
             "voice_alerts_enabled": settings.voice_alerts_enabled, "updated_at": settings.updated_at}
 
@@ -148,18 +176,45 @@ def list_transactions(wallet_address: str, request: Request, db: Session = Depen
     return list(db.scalars(query))
 
 
+@router.put("/transactions/{transaction_id}", response_model=TransactionOut)
+@limiter.limit("30/minute")
+def update_transaction_status(transaction_id: int, body: TransactionStatusUpdate, request: Request,
+                              db: Session = Depends(get_db)) -> Transaction:
+    transaction = db.get(Transaction, transaction_id)
+    if not transaction:
+        raise HTTPException(404, "Transaction not found")
+    transaction.status = body.status
+    db.commit()
+    db.refresh(transaction)
+    return transaction
+
+
 @router.get("/escrows", response_model=list[TransactionOut])
 @limiter.limit("60/minute")
 def list_escrow_metadata(wallet_address: str, request: Request, db: Session = Depends(get_db)) -> list[Transaction]:
     """List escrow-related transaction metadata; live escrow state remains onchain."""
     wallet = normalize_wallet_path(wallet_address)
+    guardian_senders = select(Guardian.sender_wallet).where(
+        Guardian.guardian_wallet == wallet, Guardian.is_active.is_(True)
+    )
     query = (
         select(Transaction)
-        .where(Transaction.sender_wallet == wallet, Transaction.escrow_id.is_not(None))
+        .where(or_(Transaction.sender_wallet == wallet, Transaction.recipient_wallet == wallet,
+                   Transaction.sender_wallet.in_(guardian_senders)),
+               Transaction.escrow_id.is_not(None))
         .order_by(Transaction.created_at.desc())
         .limit(100)
     )
     return list(db.scalars(query))
+
+
+@router.post("/escrows", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
+@limiter.limit("30/minute")
+def record_escrow_metadata(body: TransactionCreate, request: Request, db: Session = Depends(get_db)) -> Transaction:
+    """Persist escrow transaction metadata; contract state remains authoritative."""
+    if body.escrow_id is None:
+        raise HTTPException(422, "escrow_id is required")
+    return add_transaction(body, request, db)
 
 
 @router.get("/security/status/{wallet_address}")

@@ -7,7 +7,8 @@
     "test": "hardhat test",
     "test:integration": "hardhat compile && node --test scripts/write-deployment-config.test.js ../frontend/js/api.test.mjs ../frontend/js/wallet.test.mjs",
     "test:node": "node --test scripts/write-deployment-config.test.js ../frontend/js/api.test.mjs ../frontend/js/wallet.test.mjs",
-    "deploy:base-sepolia": "hardhat run scripts/deploy.js --network baseSepolia"
+    "deploy:base-sepolia": "hardhat run scripts/deploy.js --network baseSepolia",
+    "deploy:localhost": "hardhat run scripts/deploy.js --network localhost"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^5.0.0",

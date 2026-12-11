@@ -63,16 +63,21 @@ export function createApiClient({
     analyzeRisk: (input, options) => request("/api/risk/analyze", { ...options, method: "POST", body: input }),
     createUser: (input, options) => request("/api/users", { ...options, method: "POST", body: input }),
     getUser: (walletAddress, options) => request(`/api/users/${walletPath(walletAddress)}`, options),
+    lookupUsers: (query, options) => request(`/api/users/lookup?query=${encodeURIComponent(query)}`, options),
     updateUserSettings: (walletAddress, input, options) => request(
       `/api/users/${walletPath(walletAddress)}/settings`, { ...options, method: "PUT", body: input },
     ),
+    getUserSettings: (walletAddress, options) => request(`/api/users/${walletPath(walletAddress)}/settings`, options),
     addGuardian: (input, options) => request("/api/guardians", { ...options, method: "POST", body: input }),
     getGuardians: (walletAddress, options) => request(`/api/guardians/${walletPath(walletAddress)}`, options),
     requestGuardianApproval: (input, options) => request(
       "/api/guardians/approve", { ...options, method: "POST", body: input },
     ),
     recordTransaction: (input, options) => request("/api/transactions", { ...options, method: "POST", body: input }),
+    recordEscrow: (input, options) => request("/api/escrows", { ...options, method: "POST", body: input }),
+    getEscrows: (walletAddress, options) => request(`/api/escrows?wallet_address=${walletPath(walletAddress)}`, options),
     getTransactions: (walletAddress, options) => request(`/api/transactions/${walletPath(walletAddress)}`, options),
+    updateTransaction: (transactionId, input, options) => request(`/api/transactions/${transactionId}`, { ...options, method: "PUT", body: input }),
     getSecurityStatus: (walletAddress, options) => request(
       `/api/security/status/${walletPath(walletAddress)}`, options,
     ),
@@ -85,12 +90,17 @@ export const health = (...args) => defaultClient.health(...args);
 export const analyzeRisk = (...args) => defaultClient.analyzeRisk(...args);
 export const createUser = (...args) => defaultClient.createUser(...args);
 export const getUser = (...args) => defaultClient.getUser(...args);
+export const lookupUsers = (...args) => defaultClient.lookupUsers(...args);
 export const updateUserSettings = (...args) => defaultClient.updateUserSettings(...args);
+export const getUserSettings = (...args) => defaultClient.getUserSettings(...args);
 export const addGuardian = (...args) => defaultClient.addGuardian(...args);
 export const getGuardians = (...args) => defaultClient.getGuardians(...args);
 export const requestGuardianApproval = (...args) => defaultClient.requestGuardianApproval(...args);
 export const recordTransaction = (...args) => defaultClient.recordTransaction(...args);
+export const recordEscrow = (...args) => defaultClient.recordEscrow(...args);
+export const getEscrows = (...args) => defaultClient.getEscrows(...args);
 export const getTransactions = (...args) => defaultClient.getTransactions(...args);
+export const updateTransaction = (...args) => defaultClient.updateTransaction(...args);
 export const getSecurityStatus = (...args) => defaultClient.getSecurityStatus(...args);
 
 export default defaultClient;

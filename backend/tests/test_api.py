@@ -118,6 +118,34 @@ def test_risk_analyze_low_risk_and_rejects_invalid_wallet(
     assert invalid.status_code == 422
 
 
+def test_risk_note_phone_lookup_and_escrow_metadata_round_trip(
+    api: tuple[TestClient, sessionmaker], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _ = api
+    monkeypatch.setattr(gemini_settings, "gemini_api_key", None)
+    risk = client.post("/api/risk/analyze", json={
+        "sender_wallet": SENDER, "recipient_wallet": RECIPIENT, "amount": "12.50",
+        "recipient_first_time": True, "address_verified": True, "note": "test payment",
+    })
+    assert risk.status_code == 200
+
+    created = client.post("/api/users", json={"wallet_address": RECIPIENT,
+        "display_name": "Demo recipient", "phone_number": "+91 9876543210"})
+    assert created.status_code == 201
+    assert client.get("/api/users/lookup", params={"query": "9876543210"}).json()[0]["wallet_address"] == RECIPIENT
+
+    metadata = {"sender_wallet": SENDER, "recipient_wallet": RECIPIENT, "amount": "12.50",
+        "risk_score": 30, "risk_level": "MEDIUM", "transaction_hash": "0x" + "c" * 64,
+        "escrow_id": 7, "status": "PENDING"}
+    stored = client.post("/api/escrows", json=metadata)
+    assert stored.status_code == 201
+    assert stored.json()["escrow_id"] == 7
+    assert client.get("/api/escrows", params={"wallet_address": SENDER}).json()[0]["transaction_hash"] == "0x" + "c" * 64
+    updated = client.put(f"/api/transactions/{stored.json()['id']}", json={"status": "CANCELLED"})
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "CANCELLED"
+
+
 @pytest.mark.parametrize(
     "wallet_address",
     ["not-a-wallet", "0X" + "1" * 40, "0x" + "g" * 40, "0x1234"],

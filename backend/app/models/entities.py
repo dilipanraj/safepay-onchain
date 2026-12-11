@@ -16,6 +16,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     wallet_address: Mapped[str] = mapped_column(String(42), unique=True)
     display_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    phone_number: Mapped[str | None] = mapped_column(String(24), nullable=True)
     preferred_language: Mapped[str] = mapped_column(String(8), default="en")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

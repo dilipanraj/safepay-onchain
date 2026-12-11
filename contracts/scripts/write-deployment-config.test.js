@@ -74,3 +74,15 @@ test("rejects wrong-chain or incomplete deployment records", () => {
     contracts: { ...deployment.contracts, SafeEscrow: { address: "", abi: [] } },
   }), /SafeEscrow deployment output has an invalid address/);
 });
+
+test("writes localhost deployments to the dedicated 31337 wallet config", async (context) => {
+  const projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), "safepay-local-deployment-"));
+  context.after(() => fs.rm(projectRoot, { recursive: true, force: true }));
+  const local = { ...sampleDeployment(), network: "localhost", chainId: 31337 };
+  const paths = await writeDeploymentOutputs(local, { projectRoot });
+  assert.match(paths.deploymentPath, /localhost\.json$/);
+  assert.match(paths.frontendConfigPath, /contracts\.local\.config\.js$/);
+  const source = await fs.readFile(paths.frontendConfigPath, "utf8");
+  assert.match(source, /"chainId": 31337/);
+  assert.match(source, new RegExp(local.contracts.SafeEscrow.address));
+});

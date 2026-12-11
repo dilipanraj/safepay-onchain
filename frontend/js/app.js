@@ -1,8 +1,12 @@
 import { createApiClient } from "./api.js";
 import { VoiceAlertController } from "./voice.js";
 import { RiskAnalysisController, isValidEthereumAddress } from "./risk.js";
+import { connectWallet, getMockUsdcBalance, claimFaucet, approveSafeEscrow, createEscrow,
+  cancelAndReclaim, releaseEscrow, approveEscrowByGuardian, setTrustedGuardian,
+  getTrustedGuardian, isOutgoingFrozen, freezeOutgoing, unfreezeOutgoing, getEscrow } from "./wallet.js";
 
-const BASE_SEPOLIA_CHAIN_ID_HEX = "0x14a34"; // 84532
+const apiClient = createApiClient();
+let activeVoiceController = null;
 
 const DEFAULT_CONTACTS = [
   { name: "Dilipan", phone: "9876543210", address: "0x742d35Cc6634C0532925a3b844Bc454e4438f44e", color: "#1a73e8" },
@@ -22,6 +26,8 @@ const state = {
   displayName: "Taniya",
   phoneNumber: "+91 98765 43210",
   walletAddress: null,
+  chainId: null,
+  demoMode: false,
   balance: 0,
   frozen: false,
   guardianAddress: localStorage.getItem("safepay_guardian") || "",
@@ -30,6 +36,7 @@ const state = {
   transactions: JSON.parse(localStorage.getItem("safepay_transactions") || "[]"),
   cameraStream: null,
   qrScanTimer: null,
+  voiceAlertsEnabled: true,
 };
 
 function showToast(message) {
@@ -261,35 +268,64 @@ async function connectMetaMask() {
   }
 
   try {
-    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
-    state.walletAddress = accounts[0];
-
-    try {
-      await window.ethereum.request({
-        method: "wallet_switchEthereumChain",
-        params: [{ chainId: BASE_SEPOLIA_CHAIN_ID_HEX }],
-      });
-    } catch (switchErr) {
-      if (switchErr.code === 4902) {
-        await window.ethereum.request({
-          method: "wallet_addEthereumChain",
-          params: [
-            {
-              chainId: BASE_SEPOLIA_CHAIN_ID_HEX,
-              chainName: "Base Sepolia Testnet",
-              nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 },
-              rpcUrls: ["https://sepolia.base.org"],
-              blockExplorerUrls: ["https://sepolia.basescan.org"],
-            },
-          ],
-        });
-      }
-    }
-
+    const connection = await connectWallet();
+    state.walletAddress = connection.address;
+    state.chainId = connection.chainId;
+    state.demoMode = false;
+    await Promise.allSettled([refreshOnchainState(), loadBackendState()]);
     updateAllUI();
     showToast(`Wallet connected: ${shortAddr(state.walletAddress)}`);
   } catch (err) {
     showToast(err?.message || "Wallet connection cancelled.");
+  }
+}
+
+async function refreshOnchainState() {
+  if (!state.walletAddress || state.demoMode) return;
+  const [balance, frozen] = await Promise.all([
+    getMockUsdcBalance(state.walletAddress), isOutgoingFrozen(state.walletAddress),
+  ]);
+  state.balance = Number(balance.formatted);
+  state.frozen = Boolean(frozen);
+}
+
+async function loadBackendState() {
+  if (!state.walletAddress || state.demoMode) return;
+  try {
+    const [transactions, escrowMetadata, guardians, profile, settings] = await Promise.all([
+      apiClient.getTransactions(state.walletAddress), apiClient.getEscrows(state.walletAddress),
+      apiClient.getGuardians(state.walletAddress), apiClient.getUser(state.walletAddress).catch(() => null),
+      apiClient.getUserSettings(state.walletAddress),
+    ]);
+    const saved = new Map(transactions.map((row) => [row.transaction_hash, row]));
+    state.transactions = transactions.map((row) => ({ recipient: row.recipient_wallet,
+      amount: Number(row.amount), riskLevel: row.risk_level, riskScore: row.risk_score,
+      status: row.status, timestamp: Date.parse(row.created_at), hash: row.transaction_hash,
+      escrowId: row.escrow_id, transactionDbId: row.id }));
+    state.escrows = await Promise.all(escrowMetadata.map(async (row) => {
+      const chainRecord = await getEscrow(row.escrow_id);
+      const tx = saved.get(row.transaction_hash);
+      return { id: String(row.escrow_id), recipient: chainRecord.recipient, amount: Number(chainRecord.amountFormatted),
+        unlockTimestamp: chainRecord.releaseAt, requiresGuardian: chainRecord.requiresGuardian,
+        guardianApproved: chainRecord.guardianApproved, status: chainRecord.status === "PENDING" ? "Pending" : chainRecord.status === "RELEASED" ? "Released" : "Cancelled",
+        transactionHash: row.transaction_hash, transactionDbId: row.id, sender: chainRecord.sender, recipientName: tx?.recipient_name };
+    }));
+    state.guardianAddress = guardians[0]?.guardian_wallet || "";
+    if (profile) {
+      state.displayName = profile.display_name || state.displayName;
+      state.phoneNumber = profile.phone_number || state.phoneNumber;
+    }
+    if (settings) {
+      state.voiceAlertsEnabled = settings.voice_alerts_enabled;
+      localStorage.setItem("safepay_voice_lang", settings.preferred_language);
+      if (activeVoiceController) {
+        activeVoiceController.setLanguage(settings.preferred_language);
+        if (activeVoiceController.muted === settings.voice_alerts_enabled) activeVoiceController.toggleMute();
+      }
+    }
+    persistLocalState();
+  } catch (error) {
+    showToast(`Could not load account history/settings: ${error.message}`);
   }
 }
 
@@ -400,7 +436,9 @@ function renderEscrowList() {
     .map((esc) => {
       const remaining = Math.max(0, esc.unlockTimestamp - now);
       const isPending = esc.status === "Pending";
-      const canRelease = isPending && remaining === 0 && (!esc.requiresGuardian || esc.guardianApproved);
+      const isSender = state.walletAddress?.toLowerCase() === esc.sender?.toLowerCase();
+      const isRecipient = state.walletAddress?.toLowerCase() === esc.recipient?.toLowerCase();
+      const canRelease = isPending && isRecipient && remaining === 0 && (!esc.requiresGuardian || esc.guardianApproved);
 
       return `
         <div class="escrow-item-card">
@@ -418,12 +456,8 @@ function renderEscrowList() {
           ${
             isPending
               ? `<div class="action-pair">
-                  <button type="button" class="btn btn-danger btn-sm" data-cancel-escrow="${esc.id}">
-                    Cancel &amp; Get Money Back
-                  </button>
-                  <button type="button" class="btn btn-light btn-sm" data-release-escrow="${esc.id}" ${canRelease ? "" : "disabled"}>
-                    ${canRelease ? "Release Now" : "Locked"}
-                  </button>
+                  ${isSender ? `<button type="button" class="btn btn-danger btn-sm" data-cancel-escrow="${esc.id}">Cancel &amp; Get Money Back</button>` : ""}
+                  ${isRecipient ? `<button type="button" class="btn btn-light btn-sm" data-release-escrow="${esc.id}" ${canRelease ? "" : "disabled"}>${canRelease ? "Release Now" : "Locked"}</button>` : ""}
                 </div>`
               : ""
           }
@@ -487,9 +521,11 @@ function renderHistory() {
 
 document.addEventListener("DOMContentLoaded", () => {
   if (window.lucide) window.lucide.createIcons();
+  const faucetLabel = document.querySelector("#btn-pill-faucet span");
+  if (faucetLabel) faucetLabel.textContent = "Claim 1,000 Free Test USDC";
 
-  const apiClient = typeof createApiClient === "function" ? createApiClient() : null;
   const voice = new VoiceAlertController({ onNotify: showToast });
+  activeVoiceController = voice;
 
   const savedUserRaw = localStorage.getItem("safepay_user_session");
   if (savedUserRaw) {
@@ -498,6 +534,8 @@ document.addEventListener("DOMContentLoaded", () => {
       if (session?.displayName) state.displayName = session.displayName;
       if (session?.phoneNumber) state.phoneNumber = session.phoneNumber;
       if (session?.walletAddress) state.walletAddress = session.walletAddress;
+      state.demoMode = session?.mode === "demo";
+      state.chainId = session?.chainId || null;
       if (session?.preferredLanguage) voice.setLanguage(session.preferredLanguage);
     } catch {
       localStorage.removeItem("safepay_user_session");
@@ -510,6 +548,7 @@ document.addEventListener("DOMContentLoaded", () => {
     voiceController: voice,
     getSenderAddress: () => state.walletAddress,
     getKnownRecipients: () => state.transactions.map((t) => t.recipient),
+    isDemoMode: () => state.demoMode,
   });
 
   document.querySelectorAll("[data-goto]").forEach((btn) =>
@@ -560,17 +599,20 @@ document.addEventListener("DOMContentLoaded", () => {
   const matchName = document.getElementById("phone-match-name");
   const matchWallet = document.getElementById("phone-match-wallet");
 
-  function lookupPhoneOrContact(rawInput) {
+  async function lookupPhoneOrContact(rawInput) {
     const trimmed = (rawInput || "").trim();
     renderPeopleAndContacts(trimmed);
 
     const digits = trimmed.replace(/\D/g, "").slice(-10);
     if (digits.length === 10) {
       const found = DEFAULT_CONTACTS.find((c) => c.phone === digits);
-      const contact = found || {
-        name: `Mobile +91 ${digits}`,
-        address: `0x${digits.padEnd(40, "0")}`,
-      };
+      let contact = found || null;
+      if (!contact && !state.demoMode) {
+        const matches = await apiClient.lookupUsers(digits);
+        const registered = matches.find((person) => (person.phone_number || "").replace(/\D/g, "").slice(-10) === digits);
+        if (registered) contact = { name: registered.display_name || `+91 ${digits}`, phone: digits, address: registered.wallet_address };
+      }
+      if (!contact) { matchCard?.classList.add("hidden"); return null; }
       if (matchCard && matchName && matchWallet) {
         matchName.textContent = contact.name;
         matchWallet.textContent = contact.address;
@@ -590,14 +632,24 @@ document.addEventListener("DOMContentLoaded", () => {
       return nameMatch;
     }
 
+    if (trimmed.length >= 2 && !state.demoMode) {
+      const matches = await apiClient.lookupUsers(trimmed);
+      if (matches[0] && matchCard && matchName && matchWallet) {
+        matchName.textContent = matches[0].display_name || matches[0].wallet_address;
+        matchWallet.textContent = matches[0].wallet_address;
+        matchCard.classList.remove("hidden");
+        return { name: matches[0].display_name || "SafePay user", address: matches[0].wallet_address };
+      }
+    }
+
     matchCard?.classList.add("hidden");
     return null;
   }
 
-  phoneInput?.addEventListener("input", (e) => lookupPhoneOrContact(e.target.value));
-  document.getElementById("phone-lookup-form")?.addEventListener("submit", (e) => {
+  phoneInput?.addEventListener("input", (e) => { lookupPhoneOrContact(e.target.value).catch((error) => showToast(`Contact lookup failed: ${error.message}`)); });
+  document.getElementById("phone-lookup-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const resolved = lookupPhoneOrContact(phoneInput?.value || "");
+    const resolved = await lookupPhoneOrContact(phoneInput?.value || "");
     if (!resolved) {
       return showToast("Enter a 10-digit mobile number or tap a contact below.");
     }
@@ -690,19 +742,29 @@ document.addEventListener("DOMContentLoaded", () => {
     showToast(`Transferred ${amount.toFixed(2)} MockUSDC from ${fromBank} to ${toBank}.`);
   });
 
-  const onLangChange = (e) => voice.setLanguage(e.target.value);
+  const onLangChange = async (e) => {
+    voice.setLanguage(e.target.value);
+    if (state.walletAddress && !state.demoMode) {
+      try { await apiClient.updateUserSettings(state.walletAddress, { preferred_language: e.target.value, voice_alerts_enabled: state.voiceAlertsEnabled }); }
+      catch (error) { showToast(`Language preference was not synced: ${error.message}`); }
+    }
+  };
   document.getElementById("voice-lang-select")?.addEventListener("change", onLangChange);
   document.getElementById("profile-lang-select")?.addEventListener("change", onLangChange);
   document.getElementById("btn-voice-mute")?.addEventListener("click", () => {
     const muted = voice.toggleMute();
+    state.voiceAlertsEnabled = !muted;
+    if (state.walletAddress && !state.demoMode) apiClient.updateUserSettings(state.walletAddress, { preferred_language: voice.lang, voice_alerts_enabled: !muted }).catch((error) => showToast(`Voice setting was not synced: ${error.message}`));
     showToast(muted ? "Voice alerts muted." : "Voice alerts turned on.");
   });
   document.getElementById("btn-replay-voice")?.addEventListener("click", () => riskController.replayLastVoice());
 
   document.getElementById("btn-pill-faucet")?.addEventListener("click", () => {
-    state.balance += 500;
-    updateAllUI();
-    showToast("+500.00 free synthetic MockUSDC added (testnet only).");
+    if (state.demoMode) return showToast("Faucet is unavailable in Demo Mode. Connect a wallet to claim on-chain test tokens.");
+    if (!state.walletAddress) return showToast("Connect your wallet before claiming test MockUSDC.");
+    claimFaucet().then(async () => {
+      await refreshOnchainState(); updateAllUI(); showToast("MockUSDC faucet claim confirmed.");
+    }).catch((error) => showToast(`Faucet claim failed: ${error.message}`));
   });
 
   const copyAddress = () => {
@@ -717,15 +779,14 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-profile-receive")?.addEventListener("click", () => receiveModal?.classList.remove("hidden"));
   document.getElementById("btn-close-receive")?.addEventListener("click", () => receiveModal?.classList.add("hidden"));
 
-  const toggleKillSwitch = () => {
-    state.frozen = !state.frozen;
-    renderKillSwitchUI();
-    if (state.frozen) {
-      voice.speakKey("killSwitchActive");
-      showToast("Emergency Kill Switch ON: All outgoing payments are frozen.");
-    } else {
-      showToast("Payments unfrozen. You can send again.");
-    }
+  const toggleKillSwitch = async () => {
+    if (state.demoMode || !state.walletAddress) return showToast("Connect a wallet to change the on-chain payment freeze.");
+    try {
+      if (state.frozen) await unfreezeOutgoing(); else await freezeOutgoing();
+      await refreshOnchainState(); renderKillSwitchUI();
+      if (state.frozen) voice.speakKey("killSwitchActive");
+      showToast(state.frozen ? "Emergency payment freeze confirmed on chain." : "Outgoing payments unfrozen on chain.");
+    } catch (error) { showToast(`Freeze update failed: ${error.message}`); }
   };
   document.getElementById("btn-grid-killswitch")?.addEventListener("click", toggleKillSwitch);
   document.getElementById("btn-profile-killswitch")?.addEventListener("click", toggleKillSwitch);
@@ -744,7 +805,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  document.getElementById("btn-continue-payment")?.addEventListener("click", () => {
+  document.getElementById("btn-continue-payment")?.addEventListener("click", async () => {
     if (state.frozen) {
       voice.speakKey("killSwitchActive");
       return showToast("Blocked: Emergency Kill Switch is ON. Unfreeze payments first.");
@@ -753,98 +814,86 @@ document.addEventListener("DOMContentLoaded", () => {
     const payload = riskController.latestPayload;
     if (!analysis || !payload) return showToast("Tap 'Check Safety Before Paying' first.");
 
-    if (payload.amount > state.balance) {
-      return showToast("Not enough MockUSDC. Tap 'Add 500 Free Test USDC' on the Home screen.");
-    }
-
-    const selectedBank = document.getElementById("select-pay-bank")?.value || "SBI ••1466";
-    state.balance -= payload.amount;
-    const txHash = `0x${crypto.randomUUID().replaceAll("-", "")}${crypto.randomUUID().replaceAll("-", "").slice(0, 32)}`;
-
-    if (analysis.requires_escrow) {
-      state.escrows.unshift({
-        id: `esc_${Date.now()}`,
-        recipient: payload.recipient_address,
-        recipientName: payload.recipient_name,
-        bankLabel: selectedBank,
-        amount: payload.amount,
-        unlockTimestamp: Math.floor(Date.now() / 1000) + 90,
-        requiresGuardian: Boolean(analysis.requires_guardian),
-        guardianApproved: false,
-        status: "Pending",
-      });
-      state.transactions.unshift({
-        recipient: payload.recipient_address,
-        recipientName: payload.recipient_name,
-        bankLabel: selectedBank,
-        amount: payload.amount,
-        riskLevel: analysis.risk_level,
-        riskScore: analysis.risk_score,
-        status: "In 90s Escrow",
-        timestamp: Date.now(),
-        hash: txHash,
-      });
-      persistLocalState();
-      updateAllUI();
-      voice.speakKey("escrowLocked");
-      switchView("escrow");
-      showToast("Held safely in Escrow for 90 seconds. Tap Cancel anytime to reclaim.");
-    } else {
-      state.transactions.unshift({
-        recipient: payload.recipient_address,
-        recipientName: payload.recipient_name,
-        bankLabel: selectedBank,
-        amount: payload.amount,
-        riskLevel: analysis.risk_level,
-        riskScore: analysis.risk_score,
-        status: "Paid",
-        timestamp: Date.now(),
-        hash: txHash,
-      });
-      persistLocalState();
-      updateAllUI();
-      switchView("history");
-      showToast("Payment sent safely!");
-    }
+    if (state.demoMode || !state.walletAddress) return showToast("Connect a wallet to create a real SafeEscrow transaction.");
+    try {
+      await refreshOnchainState();
+      if (payload.amount > state.balance) return showToast("Not enough MockUSDC. Claim test tokens from the faucet first.");
+      const guardianAddress = state.guardianAddress;
+      if (analysis.requires_guardian && !guardianAddress) return showToast("Add a trusted guardian before creating this critical escrow.");
+      if (analysis.requires_guardian && (await getTrustedGuardian(state.walletAddress)).toLowerCase() !== guardianAddress.toLowerCase()) await setTrustedGuardian(guardianAddress);
+      await approveSafeEscrow(payload.amount);
+      const chainEscrow = await createEscrow(payload.recipient_wallet, payload.amount, { requiresGuardian: Boolean(analysis.requires_guardian) });
+      if (chainEscrow.escrowId == null) throw new Error("Escrow transaction confirmed but EscrowCreated event was not found.");
+      const escrowId = Number(chainEscrow.escrowId);
+      const txBody = { sender_wallet: state.walletAddress, recipient_wallet: payload.recipient_wallet,
+        amount: String(payload.amount), risk_score: analysis.risk_score, risk_level: analysis.risk_level,
+        transaction_hash: chainEscrow.transactionHash, escrow_id: escrowId, status: "PENDING" };
+      let recorded = null;
+      try { recorded = await apiClient.recordEscrow(txBody); }
+      catch (error) { showToast(`Escrow is confirmed on chain, but history sync failed: ${error.message}`); }
+      state.escrows.unshift({ id: String(escrowId), sender: state.walletAddress, recipient: payload.recipient_wallet, recipientName: payload.recipient_name,
+        bankLabel: document.getElementById("select-pay-bank")?.value || "Primary Account", amount: payload.amount,
+        unlockTimestamp: chainEscrow.releaseAt, requiresGuardian: Boolean(analysis.requires_guardian), guardianApproved: !analysis.requires_guardian,
+        status: "Pending", transactionHash: chainEscrow.transactionHash, transactionDbId: recorded?.id });
+      state.transactions.unshift({ recipient: payload.recipient_wallet, recipientName: payload.recipient_name, amount: payload.amount,
+        riskLevel: analysis.risk_level, riskScore: analysis.risk_score, status: "PENDING", timestamp: Date.now(),
+        hash: chainEscrow.transactionHash, escrowId, transactionDbId: recorded?.id });
+      persistLocalState(); await refreshOnchainState(); updateAllUI();
+      voice.speakKey("escrowLocked"); switchView("escrow");
+      showToast(`Escrow ${escrowId} confirmed. Funds unlock at ${new Date(chainEscrow.releaseAt * 1000).toLocaleTimeString()}.`);
+    } catch (error) { showToast(`Payment could not be completed: ${error.message}`); }
   });
 
   document.body.addEventListener("click", (e) => {
     const cancelId = e.target.closest("[data-cancel-escrow]")?.dataset.cancelEscrow;
     if (cancelId) {
       const esc = state.escrows.find((item) => item.id === cancelId);
-      if (esc && esc.status === "Pending") {
+      if (esc && esc.status === "Pending") (async () => { try {
+        await cancelAndReclaim(esc.id);
         esc.status = "Cancelled";
-        state.balance += esc.amount;
-        const tx = state.transactions.find((t) => t.recipient === esc.recipient && t.status === "In 90s Escrow");
-        if (tx) tx.status = "Cancelled & Refunded";
-        persistLocalState();
+        const tx = state.transactions.find((t) => String(t.escrowId) === String(esc.id));
+        if (tx) {
+          tx.status = "CANCELLED";
+          if (tx.transactionDbId) try { await apiClient.updateTransaction(tx.transactionDbId, { status: "CANCELLED" }); }
+          catch (error) { showToast(`Escrow cancelled on chain; status sync failed: ${error.message}`); }
+        }
+        await refreshOnchainState(); persistLocalState();
         updateAllUI();
-        showToast(`Cancelled! ${esc.amount.toFixed(2)} MockUSDC returned to your balance.`);
-      }
+        showToast(`Escrow ${esc.id} cancelled and funds reclaimed.`);
+      } catch (error) { showToast(`Cancel failed: ${error.message}`); } })();
     }
 
     const releaseId = e.target.closest("[data-release-escrow]")?.dataset.releaseEscrow;
     if (releaseId) {
       const esc = state.escrows.find((item) => item.id === releaseId);
-      if (esc && esc.status === "Pending") {
+      if (esc && esc.status === "Pending") (async () => { try {
+        await releaseEscrow(esc.id);
         esc.status = "Released";
-        const tx = state.transactions.find((t) => t.recipient === esc.recipient && t.status === "In 90s Escrow");
-        if (tx) tx.status = "Paid";
+        const tx = state.transactions.find((t) => String(t.escrowId) === String(esc.id));
+        if (tx) {
+          tx.status = "RELEASED";
+          if (tx.transactionDbId) try { await apiClient.updateTransaction(tx.transactionDbId, { status: "RELEASED" }); }
+          catch (error) { showToast(`Escrow released on chain; status sync failed: ${error.message}`); }
+        }
         persistLocalState();
         updateAllUI();
-        showToast("Payment released to recipient.");
-      }
+        showToast("Escrow released to recipient.");
+      } catch (error) { showToast(`Release failed (connect recipient wallet): ${error.message}`); } })();
     }
 
     const approveId = e.target.closest("[data-approve-escrow]")?.dataset.approveEscrow;
     if (approveId) {
       const esc = state.escrows.find((item) => item.id === approveId);
-      if (esc) {
+      if (esc) (async () => { try {
+        const receipt = await approveEscrowByGuardian(esc.id);
+        try { await apiClient.requestGuardianApproval({ sender_wallet: esc.sender || state.walletAddress,
+          guardian_wallet: state.walletAddress, escrow_id: Number(esc.id), transaction_hash: receipt.hash }); }
+        catch (error) { showToast(`Guardian approval confirmed on chain; backend sync failed: ${error.message}`); }
         esc.guardianApproved = true;
         persistLocalState();
         updateAllUI();
         showToast("Trusted Guardian approved this payment.");
-      }
+      } catch (error) { showToast(`Guardian approval failed (connect guardian wallet): ${error.message}`); } })();
     }
   });
 
@@ -854,14 +903,32 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!isValidEthereumAddress(addr)) {
       return showToast("Please enter a valid 0x guardian wallet address.");
     }
-    state.guardianAddress = addr;
-    persistLocalState();
-    renderGuardianUI();
-    showToast("Trusted Guardian saved!");
+    if (state.demoMode || !state.walletAddress) return showToast("Connect a wallet to register an on-chain guardian.");
+    (async () => { try {
+      await setTrustedGuardian(addr);
+      await apiClient.addGuardian({ sender_wallet: state.walletAddress, guardian_wallet: addr });
+      state.guardianAddress = addr; persistLocalState(); renderGuardianUI(); showToast("Trusted Guardian registered on chain and saved to your profile.");
+    } catch (error) { showToast(`Could not save guardian: ${error.message}`); } })();
   });
 
   document.getElementById("history-filter-risk")?.addEventListener("change", renderHistory);
 
   setInterval(renderEscrowList, 1000);
   updateAllUI();
+  if (state.walletAddress && !state.demoMode && window.ethereum) {
+    window.ethereum.request({ method: "eth_accounts" }).then(async (accounts) => {
+      if (!accounts?.some((account) => account.toLowerCase() === state.walletAddress.toLowerCase())) return;
+      const connection = await connectWallet();
+      state.chainId = connection.chainId;
+      await Promise.allSettled([refreshOnchainState(), loadBackendState()]); updateAllUI();
+    }).catch((error) => showToast(`Wallet state could not be restored: ${error.message}`));
+    window.ethereum.on?.("accountsChanged", (accounts) => {
+      if (!accounts?.length) { state.walletAddress = null; state.balance = 0; updateAllUI(); return; }
+      state.walletAddress = accounts[0];
+      Promise.allSettled([refreshOnchainState(), loadBackendState()]).then(updateAllUI);
+    });
+    window.ethereum.on?.("chainChanged", () => {
+      refreshOnchainState().then(updateAllUI).catch((error) => showToast(`On-chain state unavailable: ${error.message}`));
+    });
+  }
 });

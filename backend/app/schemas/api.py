@@ -34,6 +34,7 @@ class RiskRequest(BaseModel):
     previous_transaction_count: int = Field(default=0, ge=0)
     recipient_name: str | None = Field(default=None, max_length=80)
     address_verified: bool = False
+    note: str | None = Field(default=None, max_length=280)
 
     @field_validator("sender_wallet", "recipient_wallet")
     @classmethod
@@ -55,6 +56,7 @@ class UserCreate(BaseModel):
     wallet_address: str
     display_name: str | None = Field(default=None, max_length=80)
     preferred_language: str = Field(default="en", pattern="^(en|hi|ta)$")
+    phone_number: str | None = Field(default=None, max_length=24)
 
     @field_validator("wallet_address")
     @classmethod
@@ -115,6 +117,10 @@ class TransactionCreate(BaseModel):
         return value.lower() if value else value
 
 
+class TransactionStatusUpdate(BaseModel):
+    status: Literal["SUBMITTED", "PENDING", "RELEASED", "CANCELLED", "FAILED"]
+
+
 class ORMModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -124,6 +130,7 @@ class UserOut(ORMModel):
     wallet_address: str
     display_name: str | None
     preferred_language: str
+    phone_number: str | None = None
     created_at: datetime
 
 

@@ -99,11 +99,12 @@ function evaluateLocalFallbackRisk({ senderAddress, recipientAddress, amount, re
 }
 
 export class RiskAnalysisController {
-  constructor({ apiClient, voiceController, getSenderAddress, getKnownRecipients }) {
+  constructor({ apiClient, voiceController, getSenderAddress, getKnownRecipients, isDemoMode = () => false }) {
     this.apiClient = apiClient;
     this.voice = voiceController;
     this.getSenderAddress = getSenderAddress;
     this.getKnownRecipients = getKnownRecipients || (() => []);
+    this.isDemoMode = isDemoMode;
     this.latestAnalysis = null;
     this.latestPayload = null;
   }
@@ -126,18 +127,22 @@ export class RiskAnalysisController {
     );
 
     const requestBody = {
-      sender_address: senderAddress,
-      recipient_address: cleanRecipient,
+      sender_wallet: senderAddress,
+      recipient_wallet: cleanRecipient,
       amount: numericAmount,
+      recipient_first_time: isFirstTime,
+      previous_transaction_count: isFirstTime ? 0 : 1,
       recipient_name: recipientName.trim(),
-      is_first_time_recipient: isFirstTime,
       address_verified: true,
       note: (note || "").trim(),
     };
 
     let result;
     try {
-      if (this.apiClient && typeof this.apiClient.analyzeRisk === "function") {
+      if (this.isDemoMode()) {
+        result = evaluateLocalFallbackRisk({ senderAddress, recipientAddress: cleanRecipient,
+          amount: numericAmount, recipientName, knownRecipients });
+      } else if (this.apiClient && typeof this.apiClient.analyzeRisk === "function") {
         result = await this.apiClient.analyzeRisk(requestBody);
       } else {
         result = evaluateLocalFallbackRisk({
@@ -148,14 +153,16 @@ export class RiskAnalysisController {
           knownRecipients,
         });
       }
-    } catch {
-      result = evaluateLocalFallbackRisk({
-        senderAddress,
-        recipientAddress: cleanRecipient,
-        amount: numericAmount,
-        recipientName,
-        knownRecipients,
-      });
+    } catch (error) {
+      if (!this.isDemoMode()) {
+        this.latestAnalysis = null;
+        this.latestPayload = null;
+        document.getElementById("risk-results")?.classList.add("hidden");
+        document.getElementById("risk-placeholder")?.classList.remove("hidden");
+        throw new Error(`Risk service unavailable: ${error?.message || "check backend connection"}`);
+      }
+      result = evaluateLocalFallbackRisk({ senderAddress, recipientAddress: cleanRecipient,
+        amount: numericAmount, recipientName, knownRecipients });
     }
 
     this.latestPayload = requestBody;
@@ -232,9 +239,9 @@ export class RiskAnalysisController {
       if (continueBtn) continueBtn.disabled = false;
       if (continueLabel) continueLabel.textContent = "Pay with 90s Escrow Safety";
     } else {
-      if (routeText) routeText.textContent = "Safe transfer: Known contact and normal amount—ready to send right away.";
+      if (routeText) routeText.textContent = "Payment will use the 90-second SafeEscrow hold so you can reclaim it if needed.";
       if (continueBtn) continueBtn.disabled = false;
-      if (continueLabel) continueLabel.textContent = "Send Payment Now";
+      if (continueLabel) continueLabel.textContent = "Continue with SafeEscrow";
     }
   }
 

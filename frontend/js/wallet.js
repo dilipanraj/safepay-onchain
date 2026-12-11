@@ -7,9 +7,12 @@ const ethers = globalThis.ethers?.BrowserProvider
   ? globalThis.ethers
   : (await import("https://cdn.jsdelivr.net/npm/ethers@6.17.0/+esm")).ethers;
 import deploymentConfig from "./contracts.config.js";
+import localDeploymentConfig from "./contracts.local.config.js";
 
 export const BASE_SEPOLIA_CHAIN_ID = 84532;
 export const BASE_SEPOLIA_CHAIN_ID_HEX = "0x14a34";
+export const HARDHAT_CHAIN_ID = 31337;
+export const HARDHAT_CHAIN_ID_HEX = "0x7a69";
 export const MOCK_USDC_DECIMALS = 6;
 
 const BASE_SEPOLIA_PARAMETERS = {
@@ -18,6 +21,12 @@ const BASE_SEPOLIA_PARAMETERS = {
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   rpcUrls: ["https://sepolia.base.org"],
   blockExplorerUrls: ["https://sepolia.basescan.org"],
+};
+const HARDHAT_PARAMETERS = {
+  chainId: HARDHAT_CHAIN_ID_HEX,
+  chainName: "Hardhat Local",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: ["http://127.0.0.1:8545"],
 };
 
 const MOCK_USDC_ABI = [
@@ -28,6 +37,8 @@ const MOCK_USDC_ABI = [
   "function allowance(address owner, address spender) view returns (uint256)",
   "function approve(address spender, uint256 value) returns (bool)",
   "function faucet()",
+  "error FaucetCooldownActive(uint256 availableAt)",
+  "error FaucetLimitReached(address account, uint256 lifetimeLimit)",
   "event Mint(address indexed account, uint256 amount)",
 ];
 
@@ -46,18 +57,20 @@ const SAFE_ESCROW_ABI = [
   "event EscrowCreated(uint256 indexed escrowId, address indexed sender, address indexed recipient, uint256 amount, uint64 releaseAt, address guardian, bool requiresGuardian)",
 ];
 
-if (deploymentConfig?.chainId && Number(deploymentConfig.chainId) !== BASE_SEPOLIA_CHAIN_ID) {
-  throw new Error("frontend/js/contracts.config.js is for a different network; expected Base Sepolia.");
+let activeChainId = BASE_SEPOLIA_CHAIN_ID;
+let overrides = {};
+
+function contractsForChain(chainId = activeChainId) {
+  return chainId === BASE_SEPOLIA_CHAIN_ID ? deploymentConfig?.contracts ?? {} : localDeploymentConfig?.contracts ?? {};
 }
 
-const deployedContracts = deploymentConfig?.contracts ?? {};
-const mockUsdcDeployment = deployedContracts.MockUSDC ?? {};
-const safeEscrowDeployment = deployedContracts.SafeEscrow ?? {};
-
-let contractAddresses = {
-  mockUsdc: mockUsdcDeployment.address || "",
-  safeEscrow: safeEscrowDeployment.address || "",
-};
+function addressFor(name) {
+  const configName = name === "mockUsdc" ? "MockUSDC" : "SafeEscrow";
+  return overrides[`${activeChainId}:${name}`]
+    || contractsForChain()[configName]?.address
+    || (activeChainId === BASE_SEPOLIA_CHAIN_ID ? deploymentConfig?.contracts?.[configName]?.address : "")
+    || "";
+}
 
 export class WalletError extends Error {
   constructor(message, code = "WALLET_ERROR") {
@@ -73,15 +86,13 @@ export function configureContractAddresses({ mockUsdc, safeEscrow }) {
       throw new WalletError(`Invalid ${name} contract address.`, "INVALID_CONTRACT_ADDRESS");
     }
   }
-  contractAddresses = {
-    mockUsdc: mockUsdc || contractAddresses.mockUsdc,
-    safeEscrow: safeEscrow || contractAddresses.safeEscrow,
-  };
-  return { ...contractAddresses };
+  if (mockUsdc) overrides[`${activeChainId}:mockUsdc`] = mockUsdc;
+  if (safeEscrow) overrides[`${activeChainId}:safeEscrow`] = safeEscrow;
+  return getContractAddresses();
 }
 
 export function getContractAddresses() {
-  return { ...contractAddresses };
+  return { mockUsdc: addressFor("mockUsdc"), safeEscrow: addressFor("safeEscrow") };
 }
 
 export function getDeploymentConfig() {
@@ -107,46 +118,67 @@ export async function checkBaseSepoliaNetwork() {
   };
 }
 
+export async function checkSupportedNetwork() {
+  const chainId = Number(BigInt(await getInjectedProvider().request({ method: "eth_chainId" })));
+  return { isSupported: chainId === BASE_SEPOLIA_CHAIN_ID || chainId === HARDHAT_CHAIN_ID, chainId };
+}
+
 /** Switches to Base Sepolia, adding its public network details if the wallet has not seen it. */
 export async function ensureBaseSepolia() {
+  return ensureSupportedNetwork(BASE_SEPOLIA_CHAIN_ID);
+}
+
+export async function ensureSupportedNetwork(targetChainId) {
   const injected = getInjectedProvider();
-  const currentNetwork = await checkBaseSepoliaNetwork();
-  if (!currentNetwork.isBaseSepolia) {
+  let chainId = targetChainId;
+  const current = Number(BigInt(await injected.request({ method: "eth_chainId" })));
+  if (chainId == null) {
+    chainId = current === HARDHAT_CHAIN_ID || current === BASE_SEPOLIA_CHAIN_ID
+      ? current
+      : Number(globalThis.localStorage?.getItem("safepay_chain_id") || BASE_SEPOLIA_CHAIN_ID);
+  }
+  const params = chainId === HARDHAT_CHAIN_ID ? HARDHAT_PARAMETERS : BASE_SEPOLIA_PARAMETERS;
+  if (chainId !== BASE_SEPOLIA_CHAIN_ID && chainId !== HARDHAT_CHAIN_ID) {
+    throw new WalletError(`Unsupported SafePay network ${chainId}.`, "UNSUPPORTED_NETWORK");
+  }
+  if (current !== chainId) {
     try {
       await injected.request({
         method: "wallet_switchEthereumChain",
-        params: [{ chainId: BASE_SEPOLIA_CHAIN_ID_HEX }],
+        params: [{ chainId: params.chainId }],
       });
     } catch (error) {
       if (!isUnknownChainError(error)) throw error;
-      await injected.request({ method: "wallet_addEthereumChain", params: [BASE_SEPOLIA_PARAMETERS] });
+      await injected.request({ method: "wallet_addEthereumChain", params: [params] });
       await injected.request({
         method: "wallet_switchEthereumChain",
-        params: [{ chainId: BASE_SEPOLIA_CHAIN_ID_HEX }],
+        params: [{ chainId: params.chainId }],
       });
     }
   }
 
+  activeChainId = chainId;
   const provider = new ethers.BrowserProvider(injected);
   const network = await provider.getNetwork();
-  if (network.chainId !== BigInt(BASE_SEPOLIA_CHAIN_ID)) {
-    throw new WalletError("Wallet is not connected to Base Sepolia.", "WRONG_NETWORK");
+  if (network.chainId !== BigInt(chainId)) {
+    throw new WalletError(`Wallet is not connected to chain ${chainId}.`, "WRONG_NETWORK");
   }
   return provider;
 }
 
-/** Ask the wallet to connect, then switch/verify the Base Sepolia network. */
+/** Connect and retain a supported current network, defaulting unsupported networks to Base Sepolia. */
 export async function connectWallet() {
   const injected = getInjectedProvider();
   const accounts = await injected.request({ method: "eth_requestAccounts" });
   if (!Array.isArray(accounts) || accounts.length === 0) {
     throw new WalletError("No wallet account was selected.", "NO_ACCOUNT");
   }
-  const provider = await ensureBaseSepolia();
+  const provider = await ensureSupportedNetwork();
+  const chainId = activeChainId;
   const signer = await provider.getSigner(accounts[0]);
   return {
     address: await signer.getAddress(),
-    chainId: BASE_SEPOLIA_CHAIN_ID,
+    chainId,
     provider,
     signer,
   };
@@ -159,7 +191,7 @@ export async function getConnectedAddress() {
 }
 
 async function getSigner() {
-  const provider = await ensureBaseSepolia();
+  const provider = await ensureSupportedNetwork();
   return provider.getSigner();
 }
 
@@ -171,14 +203,16 @@ function requireAddress(name, address) {
 }
 
 async function getUsdcContract() {
-  const address = requireAddress("MockUSDC", contractAddresses.mockUsdc);
-  const abi = mockUsdcDeployment.abi?.length ? mockUsdcDeployment.abi : MOCK_USDC_ABI;
+  const config = contractsForChain().MockUSDC ?? {};
+  const address = requireAddress("MockUSDC", addressFor("mockUsdc"));
+  const abi = config.abi?.length ? config.abi : MOCK_USDC_ABI;
   return new ethers.Contract(address, abi, await getSigner());
 }
 
 async function getEscrowContract() {
-  const address = requireAddress("SafeEscrow", contractAddresses.safeEscrow);
-  const abi = safeEscrowDeployment.abi?.length ? safeEscrowDeployment.abi : SAFE_ESCROW_ABI;
+  const config = contractsForChain().SafeEscrow ?? {};
+  const address = requireAddress("SafeEscrow", addressFor("safeEscrow"));
+  const abi = config.abi?.length ? config.abi : SAFE_ESCROW_ABI;
   return new ethers.Contract(address, abi, await getSigner());
 }
 
@@ -218,8 +252,17 @@ export async function getMockUsdcBalance(account) {
 
 export async function requestMockUsdcFaucet() {
   const token = await getUsdcContract();
-  return waitForTransaction(await token.faucet());
+  try { return await waitForTransaction(await token.faucet()); }
+  catch (error) {
+    let parsed = null;
+    try { if (error?.data) parsed = token.interface.parseError(error.data); } catch { /* Preserve the wallet's original error. */ }
+    if (parsed?.name === "FaucetCooldownActive") throw new WalletError(`Faucet cooldown active. Try again after ${new Date(Number(parsed.args.availableAt) * 1000).toLocaleString()}.`, "FAUCET_COOLDOWN");
+    if (parsed?.name === "FaucetLimitReached") throw new WalletError("This wallet reached its lifetime MockUSDC faucet limit.", "FAUCET_LIMIT");
+    throw error;
+  }
 }
+
+export const claimFaucet = requestMockUsdcFaucet;
 
 export async function approveMockUsdc(spender, amount) {
   const token = await getUsdcContract();
@@ -229,7 +272,7 @@ export async function approveMockUsdc(spender, amount) {
 }
 
 export async function approveSafeEscrow(amount) {
-  const escrowAddress = requireAddress("SafeEscrow", contractAddresses.safeEscrow);
+  const escrowAddress = requireAddress("SafeEscrow", addressFor("safeEscrow"));
   return approveMockUsdc(escrowAddress, amount);
 }
 

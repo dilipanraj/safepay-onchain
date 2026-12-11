@@ -3,11 +3,12 @@ const { artifacts, ethers } = require("hardhat");
 const { writeDeploymentOutputs } = require("./write-deployment-config");
 
 const BASE_SEPOLIA_CHAIN_ID = 84532n;
+const LOCAL_CHAIN_ID = 31337n;
 
 async function main() {
   const network = await ethers.provider.getNetwork();
-  if (network.chainId !== BASE_SEPOLIA_CHAIN_ID) {
-    throw new Error(`Refusing deployment: expected Base Sepolia (${BASE_SEPOLIA_CHAIN_ID}), got chain ${network.chainId}`);
+  if (network.chainId !== BASE_SEPOLIA_CHAIN_ID && network.chainId !== LOCAL_CHAIN_ID) {
+    throw new Error(`Refusing deployment: expected Base Sepolia (84532) or Hardhat localhost (31337), got chain ${network.chainId}`);
   }
 
   const [deployer] = await ethers.getSigners();
@@ -24,7 +25,7 @@ async function main() {
   const escrowReceipt = await escrow.deploymentTransaction().wait();
 
   const output = {
-    network: "baseSepolia",
+    network: network.chainId === LOCAL_CHAIN_ID ? "localhost" : "baseSepolia",
     chainId: Number(network.chainId),
     deployer: deployer.address,
     contracts: {

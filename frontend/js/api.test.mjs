@@ -46,12 +46,17 @@ test("REST helpers send the documented paths, methods, and payloads", async () =
   await api.analyzeRisk(riskBody);
   await api.createUser(userBody);
   await api.getUser(sender);
+  await api.lookupUsers("9876543210");
+  await api.getUserSettings(sender);
   await api.updateUserSettings(sender, { preferred_language: "ta", voice_alerts_enabled: false });
   await api.addGuardian(guardianBody);
   await api.getGuardians(sender);
   await api.requestGuardianApproval(approvalBody);
   await api.recordTransaction(txBody);
   await api.getTransactions(sender);
+  await api.getEscrows(sender);
+  await api.recordEscrow(txBody);
+  await api.updateTransaction(12, { status: "RELEASED" });
   await api.getSecurityStatus(sender);
 
   assert.deepEqual(calls.map(({ url, init }) => [new URL(url).pathname, init.method || "GET"]), [
@@ -59,21 +64,29 @@ test("REST helpers send the documented paths, methods, and payloads", async () =
     ["/api/risk/analyze", "POST"],
     ["/api/users", "POST"],
     [`/api/users/${sender}`, "GET"],
+    ["/api/users/lookup", "GET"],
+    [`/api/users/${sender}/settings`, "GET"],
     [`/api/users/${sender}/settings`, "PUT"],
     ["/api/guardians", "POST"],
     [`/api/guardians/${sender}`, "GET"],
     ["/api/guardians/approve", "POST"],
     ["/api/transactions", "POST"],
     [`/api/transactions/${sender}`, "GET"],
+    ["/api/escrows", "GET"],
+    ["/api/escrows", "POST"],
+    ["/api/transactions/12", "PUT"],
     [`/api/security/status/${sender}`, "GET"],
   ]);
 
   assert.deepEqual(JSON.parse(calls[1].init.body), riskBody);
   assert.deepEqual(JSON.parse(calls[2].init.body), userBody);
-  assert.deepEqual(JSON.parse(calls[4].init.body), { preferred_language: "ta", voice_alerts_enabled: false });
-  assert.deepEqual(JSON.parse(calls[5].init.body), guardianBody);
-  assert.deepEqual(JSON.parse(calls[7].init.body), approvalBody);
-  assert.deepEqual(JSON.parse(calls[8].init.body), txBody);
+  assert.equal(new URL(calls[4].url).searchParams.get("query"), "9876543210");
+  assert.deepEqual(JSON.parse(calls[6].init.body), { preferred_language: "ta", voice_alerts_enabled: false });
+  assert.deepEqual(JSON.parse(calls[7].init.body), guardianBody);
+  assert.deepEqual(JSON.parse(calls[9].init.body), approvalBody);
+  assert.deepEqual(JSON.parse(calls[10].init.body), txBody);
+  assert.deepEqual(JSON.parse(calls[13].init.body), txBody);
+  assert.deepEqual(JSON.parse(calls[14].init.body), { status: "RELEASED" });
   assert.equal(calls[0].url, "http://localhost:8000/api/health");
 });
 

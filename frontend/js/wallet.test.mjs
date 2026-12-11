@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const BASE_SEPOLIA = "0x14a34";
+const HARDHAT_LOCAL = "0x7a69";
 const ACCOUNT = "0x1111111111111111111111111111111111111111";
 
 class MockBrowserProvider {
@@ -81,6 +82,14 @@ test("switches a connected wallet to Base Sepolia and connects the selected acco
   assert.deepEqual(ethereum.calls.map((call) => call.method), [
     "eth_requestAccounts", "eth_chainId", "wallet_switchEthereumChain", "eth_chainId",
   ]);
+});
+
+test("keeps a connected wallet on supported Hardhat localhost and verifies chain 31337", async () => {
+  const ethereum = installWalletProvider({ chainId: HARDHAT_LOCAL });
+  const connection = await wallet.connectWallet();
+  assert.equal(connection.chainId, 31337);
+  assert.equal((await wallet.checkSupportedNetwork()).isSupported, true);
+  assert.ok(ethereum.calls.some((call) => call.method === "eth_chainId"));
 });
 
 test("adds Base Sepolia if switching returns unknown-chain error", async () => {
